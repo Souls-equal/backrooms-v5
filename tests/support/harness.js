@@ -64,6 +64,7 @@ export function createWorld(options = {}) {
     mobs: new Map(),
     meshes: new Map(),
     nextId: 1,
+    tick: 0,
     db: new Map(),
     lobbyDb: new Map(),
     messages: [],
@@ -370,7 +371,9 @@ export function createWorld(options = {}) {
     },
     setCanChangeBlock() {},
     copyChunk(from, to) {
-      state.copies.push({ from: Array.from(from), to: Array.from(to) });
+      /* `tick` date la copie : les tests de génération vérifient combien de
+       * chunks partent dans le même tick (pipeline parallèle). */
+      state.copies.push({ from: Array.from(from), to: Array.from(to), tick: state.tick });
       const source = chunkKeyOfPos(from);
       const destination = chunkKeyOfPos(to);
       if (!state.loadedChunks.has(source)) return;
@@ -569,6 +572,7 @@ export function createWorld(options = {}) {
     /** Lance un tick complet : chunks, moteur, callbacks. */
     tick(count = 1) {
       for (let i = 0; i < count; i++) {
+        state.tick += 1;
         advanceChunks();
         context.tick();
       }

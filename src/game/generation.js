@@ -9,8 +9,13 @@
  *   1. `api.getBlock` sur le chunk source : c'est **la demande**, le moteur
  *      envoie le chunk un ou deux ticks plus tard ;
  *   2. après `GENERATION.loadTicks`, `api.copyChunk` ;
- *   3. après `GENERATION.copyTicks`, le marqueur Bedrock, et on passe au
- *      suivant. Un chunk par cycle : la file avance au rythme du moteur.
+ *   3. après `GENERATION.copyTicks`, le marqueur Bedrock.
+ *
+ * Le code d'origine menait **un** chunk à la fois, parce que le moteur
+ * n'encaissait qu'une copie par tick. `GENERATION.maxInFlight` copies avancent
+ * maintenant en parallèle, chacune avec son propre minuteur : un chunk en
+ * chargement n'empêche pas un autre d'être copié, et le terrain se remplit
+ * d'autant plus vite.
  *
  * Le choix du modèle est dans `src/core/wfc.js` (pur) ; ici on ne fait que
  * remplir la file et suivre l'état de la copie en cours.
@@ -39,8 +44,8 @@ let placedKeys = [];
 let recentlyQueued = {};
 /** File de copies à faire : `{ sourceChunk, destChunk, marker }`. */
 let queue = [];
-/** Copie en cours : `{ sourceChunk, destChunk, marker, state, tick }`. */
-let pending = null;
+/** Copies en vol : `{ sourceChunk, destChunk, marker, state, tick }`. */
+let inFlight = [];
 /** Compteur de ticks de la génération. */
 let genTick = 0;
 /** Joueur dont on scanne les alentours au prochain scan. */
@@ -90,7 +95,7 @@ function enqueueAroundPlayer(playerId) {
   const position = api.getPosition(playerId);
   if (!position) return;
 
-  if (queue.length === 0 && pending === null) recentlyQueued = {};
+  if (queue.length === 0 && inFlight.length === 0) recentlyQueued = {};
   if (queue.length >= GENERATION.queueLimit) return;
 
   const playerCx = blockToChunk(position[0], CHUNK_SIZE);
@@ -131,10 +136,56 @@ function enqueueAroundPlayer(playerId) {
   }
 }
 
+/** Fait avancer chaque copie en vol de son cran (chargement, copie, marqueur). */
+function advanceInFlight() {
+  if (inFlight.length === 0) return;
+  const still = [];
+  for (let i = 0; i < inFlight.length; i++) {
+    const copy = inFlight[i];
+    if (copy.state === "loading") {
+      if (genTick - copy.tick < GENERATION.loadTicks) {
+        still.push(copy);
+        continue;
+      }
+      api.copyChunk(copy.sourceChunk, copy.destChunk);
+      copy.state = "copying";
+      copy.tick = genTick;
+      still.push(copy);
+      continue;
+    }
+    if (copy.state === "copying") {
+      if (genTick - copy.tick < GENERATION.copyTicks) {
+        still.push(copy);
+        continue;
+      }
+      const marker = copy.marker;
+      api.setBlock(marker[0], marker[1], marker[2], GENERATION.markerBlock);
+    }
+  }
+  inFlight = still;
+}
+
+/** Démarre autant de copies que la marge le permet, dans l'ordre de la file. */
+function fillInFlight() {
+  while (inFlight.length < GENERATION.maxInFlight && queue.length > 0) {
+    const item = queue.shift();
+    api.getBlock(item.sourceChunk[0], item.sourceChunk[1], item.sourceChunk[2]);
+    inFlight.push({
+      sourceChunk: item.sourceChunk,
+      destChunk: item.destChunk,
+      marker: item.marker,
+      state: "loading",
+      tick: genTick,
+    });
+  }
+}
+
 /**
- * Avance la génération d'un tick : sonde, copie, marque.
+ * Avance la génération d'un tick : scan, puis pipeline de copies.
  *
- * Un seul chunk avance par tick, quel que soit le nombre de joueurs.
+ * Le nombre de copies simultanées est `GENERATION.maxInFlight` ; le scan, lui,
+ * reste un joueur par cycle pour que le coût d'un tick ne dépende pas du nombre
+ * de joueurs connectés.
  */
 export function generationStep() {
   genTick++;
@@ -148,33 +199,8 @@ export function generationStep() {
     }
   }
 
-  if (pending !== null) {
-    if (pending.state === "loading" && genTick - pending.tick >= GENERATION.loadTicks) {
-      api.copyChunk(pending.sourceChunk, pending.destChunk);
-      pending.state = "copying";
-      pending.tick = genTick;
-      return;
-    }
-    if (pending.state === "copying" && genTick - pending.tick >= GENERATION.copyTicks) {
-      const marker = pending.marker;
-      api.setBlock(marker[0], marker[1], marker[2], GENERATION.markerBlock);
-      pending = null;
-      return;
-    }
-    return;
-  }
-
-  if (queue.length === 0) return;
-
-  const item = queue.shift();
-  api.getBlock(item.sourceChunk[0], item.sourceChunk[1], item.sourceChunk[2]);
-  pending = {
-    sourceChunk: item.sourceChunk,
-    destChunk: item.destChunk,
-    marker: item.marker,
-    state: "loading",
-    tick: genTick,
-  };
+  advanceInFlight();
+  fillInFlight();
 }
 
 /** Callback Bloxd `tick` : rien hors partie, rien en pause, rien au tutoriel. */
@@ -195,7 +221,7 @@ export function resetGeneration() {
   placedKeys = [];
   recentlyQueued = {};
   queue = [];
-  pending = null;
+  inFlight = [];
   genTick = 0;
   playerIndex = 0;
   const players = getOnlinePlayers();
@@ -271,12 +297,13 @@ export function reloadLevel() {
   startLevel(session.level);
 }
 
-/** Diagnostic `/br status` : taille de la file et copie en cours. */
+/** Diagnostic `/br status` : taille de la file et copies en vol. */
 export function generationStatus() {
   return {
     level: session.level,
     queued: queue.length,
-    pending: pending ? pending.state : null,
+    inFlight: inFlight.length,
+    pending: inFlight.length === 0 ? "idle" : inFlight[0].state,
     placed: placedKeys.length,
     paused: session.paused,
   };

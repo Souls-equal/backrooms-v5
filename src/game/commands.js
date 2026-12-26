@@ -6,6 +6,7 @@
  * `isOwner`) et répondent en anglais, comme tout le texte visible en jeu.
  */
 
+import { GENERATION } from "../config.js";
 import { MAX_LEVEL } from "../data/levels.js";
 import { message } from "../utils/message.js";
 import { isOwner, reportError } from "../utils/safe.js";
@@ -17,6 +18,7 @@ import { setGold, getGold } from "./shop.js";
 import { toggleCameraEffects } from "./camera.js";
 import { effectsTickCount } from "./effects.js";
 import { pending } from "../utils/scheduler.js";
+import { tickCostMs, worstTickMs } from "../utils/perf.js";
 
 /** Réponse d'aide. */
 const HELP = [
@@ -76,12 +78,23 @@ export function playerCommand(playerId, command) {
           generation.queued +
           " (" +
           (generation.pending || "idle") +
-          ") | chunks " +
+          ", " +
+          generation.inFlight +
+          " in flight) | chunks " +
           generation.placed +
           " | timers " +
           pending() +
           " | effects " +
           effectsTickCount(),
+      );
+      reply(
+        playerId,
+        "tick " +
+          tickCostMs().toFixed(2) +
+          " ms (worst " +
+          worstTickMs().toFixed(2) +
+          " ms) | radius " +
+          GENERATION.chunkRadius,
       );
       reply(
         playerId,

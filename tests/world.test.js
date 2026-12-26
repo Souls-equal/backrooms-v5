@@ -15,7 +15,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import { createWorld } from "./support/harness.js";
-import { CHUNK_SIZE, LOBBY, SHOP, ZONES } from "../src/config.js";
+import { CHUNK_SIZE, GENERATION, LOBBY, MOBS, SHOP, ZONES } from "../src/config.js";
 import { LEVEL_SPAWN } from "../src/data/levels.js";
 import { LOCKED_LABEL } from "../src/game/inventory.js";
 import { CAMERA } from "../src/core/camera.js";
@@ -203,7 +203,7 @@ test("le compte à rebours lance la partie, jusqu'au niveau 1", () => {
  * Génération
  * ------------------------------------------------------------------ */
 
-test("la génération copie des chunks autour des joueurs, un seul à la fois", () => {
+test("la génération copie des chunks en parallèle, sans jamais dépasser la marge", () => {
   const world = lobbyWorld();
   standOn(world, "p1", "normal");
   standOn(world, "p2", "normal");
@@ -219,8 +219,15 @@ test("la génération copie des chunks autour des joueurs, un seul à la fois", 
     assert.equal(copy.from.length, 3);
   }
 
-  /* Un chunk par tick au plus : la file ne rattrape jamais le moteur. */
-  assert.ok(copies.length <= 400, "une copie par tick au maximum");
+  /* Le pipeline ne dépasse jamais `maxInFlight` copies dans le même tick. */
+  const perTick = new Map();
+  for (const copy of copies) perTick.set(copy.tick, (perTick.get(copy.tick) || 0) + 1);
+  const busiest = Math.max(...perTick.values());
+  assert.ok(
+    busiest <= GENERATION.maxInFlight,
+    "au plus " + GENERATION.maxInFlight + " copies par tick, vu " + busiest,
+  );
+  assert.ok(busiest > 1, "les copies avancent bien en parallèle (vu " + busiest + ")");
 
   /* Aucun chunk destination n'est copié deux fois. */
   const destinations = copies.map((copy) => copy.to.join(","));
@@ -230,11 +237,15 @@ test("la génération copie des chunks autour des joueurs, un seul à la fois", 
   const markers = Array.from(world.state.blocks.entries())
     .filter(([, block]) => block === "Bedrock")
     .map(([position]) => position);
-  /* Une copie peut être en vol au dernier tick : elle sera marquée juste
-   * après, la marge est donc d'un chunk. */
+  /* Les copies encore en vol au dernier tick seront marquées juste après : la
+   * marge est donc d'un `maxInFlight`. */
   assert.ok(
-    destinations.length - markers.length <= 1,
-    "une copie, un marqueur (" + markers.length + " marqueurs pour " + destinations.length + " copies)",
+    destinations.length - markers.length <= GENERATION.maxInFlight,
+    "une copie, un marqueur (" +
+      markers.length +
+      " marqueurs pour " +
+      destinations.length +
+      " copies)",
   );
 });
 
@@ -281,15 +292,112 @@ test("les monstres n'apparaissent qu'en partie, et suivent les traces", () => {
   playCountdown(world);
   assert.equal(world.state.mobs.size, 0, "aucun monstre au démarrage du niveau");
 
-  /* Quatre échantillons espacés de la boucle de spawn, puis un spawn. */
-  for (let i = 0; i < 5; i++) {
-    world.tick(240);
+  /* Trois échantillons espacés de la boucle de spawn, puis un spawn. */
+  for (let i = 0; i < 4; i++) {
+    world.tick(MOBS.loopTicks);
     world.movePlayer("p1", [5 + i, -303, 5]);
     world.movePlayer("p2", [5, -303, 5 + i]);
   }
-  assert.ok(world.state.mobs.size > 0, "un monstre est apparu après quatre échantillons");
+  assert.ok(
+    world.state.mobs.size > 0,
+    "un monstre est apparu après " + MOBS.samplesBeforeSpawn + " échantillons",
+  );
   const monster = Array.from(world.state.mobs.values())[0];
   assert.equal(monster.type, "Draugr Huntress");
+});
+
+test("le niveau est copié avant la fin du fondu d'arrivée", () => {
+  const world = lobbyWorld();
+  standOn(world, "p1", "normal");
+  standOn(world, "p2", "normal");
+  playCountdown(world);
+
+  /* Le fondu noir d'arrivée dure 60 ticks : à ce moment, la grille doit être là. */
+  world.tick(60);
+  const cells = (2 * GENERATION.chunkRadius + 1) * (2 * GENERATION.chunkRadius + 1);
+  const destinations = new Set(world.state.copies.map((copy) => copy.to.join(",")));
+  assert.ok(
+    destinations.size >= cells,
+    "grille complète après 60 ticks : " + destinations.size + "/" + cells,
+  );
+});
+
+test("les rayons de traque des monstres sont posés au premier niveau", () => {
+  const world = lobbyWorld();
+  standOn(world, "p1", "normal");
+  standOn(world, "p2", "normal");
+  playCountdown(world);
+  world.tick(10);
+
+  const settings = world.state.mobDefaults.filter((entry) => entry.mobType === MOBS.baseType);
+  const names = settings.map((entry) => entry.setting).sort();
+  assert.deepEqual(names, ["chaseRadius", "hostilityRadius", "stoppingRadius", "territoryRadius"]);
+  for (const entry of settings) {
+    assert.equal(entry.value, MOBS.settings[entry.setting]);
+  }
+  /* Les dégâts restent ceux du moteur : le code ne fixe pas `attackDamage`. */
+  assert.equal(
+    settings.some((entry) => entry.setting === "attackDamage"),
+    false,
+  );
+});
+
+test("les monstres sortent sous deux formes", () => {
+  /* Hasard fixé : au-dessus du seuil, silhouette noire ; en dessous, smiler. */
+  const black = lobbyWorld();
+  black.setRandom(0.9);
+  standOn(black, "p1", "normal");
+  standOn(black, "p2", "normal");
+  playCountdown(black);
+  for (let i = 0; i < 4; i++) {
+    black.tick(MOBS.loopTicks);
+    black.movePlayer("p1", [5 + i, -303, 5]);
+    black.movePlayer("p2", [5, -303, 5 + i]);
+  }
+  const blackMob = Array.from(black.state.mobs.keys())[0];
+  const blackNodes = black.state.meshes.get(blackMob).attachments.map((entry) => entry.node);
+  assert.ok(blackNodes.includes("TorsoNode"), "la silhouette noire habille le corps");
+
+  const smiler = lobbyWorld();
+  smiler.setRandom(0.1);
+  standOn(smiler, "p1", "normal");
+  standOn(smiler, "p2", "normal");
+  playCountdown(smiler);
+  for (let i = 0; i < 4; i++) {
+    smiler.tick(MOBS.loopTicks);
+    smiler.movePlayer("p1", [5 + i, -303, 5]);
+    smiler.movePlayer("p2", [5, -303, 5 + i]);
+  }
+  const smilerMob = Array.from(smiler.state.mobs.keys())[0];
+  const smilerNodes = smiler.state.meshes.get(smilerMob).attachments.map((entry) => entry.node);
+  assert.deepEqual(smilerNodes, ["HeadMesh"], "le smiler n'a qu'une tête");
+  assert.equal(
+    smiler.state.meshes.get(smilerMob).attachments[0].meshOptions.texture,
+    "patterned_glass_yellow",
+  );
+});
+
+test("au plafond de monstres, le plus ancien s'efface (pas toute la carte)", () => {
+  const world = lobbyWorld();
+  standOn(world, "p1", "normal");
+  standOn(world, "p2", "normal");
+  playCountdown(world);
+
+  /* On laisse la population monter jusqu'au plafond. */
+  for (let i = 0; i < 30; i++) {
+    world.tick(MOBS.loopTicks);
+    world.movePlayer("p1", [5 + (i % 5), -303, 5]);
+    world.movePlayer("p2", [5, -303, 5 + (i % 5)]);
+  }
+  const mobs = Array.from(world.state.mobs.keys());
+  assert.ok(mobs.length <= MOBS.maxAlive, "le plafond tient : " + mobs.length);
+  assert.ok(mobs.length >= MOBS.maxAlive - 3, "la carte est peuplée : " + mobs.length);
+
+  /* Aucune disparition en masse : le plus ancien seulement. */
+  const oldest = mobs[0];
+  world.tick(MOBS.loopTicks * 3);
+  assert.equal(world.state.mobs.has(oldest), false, "le plus ancien a laissé la place");
+  assert.ok(world.state.mobs.size > 1, "les autres monstres sont toujours là");
 });
 
 /* ------------------------------------------------------------------ *

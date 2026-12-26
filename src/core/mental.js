@@ -1,15 +1,16 @@
 /* Santé mentale : décroissance, paliers et dégâts.
  *
- * La valeur descend de 0,1 par tick. Chaque palier franchi est annoncé une
- * seule fois (le palier ne redescend jamais dans la partie). Sous le palier 3,
- * le joueur perd de la vie tous les 30 ticks, d'autant plus que sa santé
- * mentale est basse.
+ * La valeur descend de 0,02 par tick, soit 0,4 par seconde : 100 → 0 en 250 s
+ * de jeu effectif, exactement le rythme du code d'origine (0,1 toutes les cinq
+ * ticks). Le calcul, lui, se fait maintenant à chaque tick, pour que l'affichage
+ * et les paliers tombent au bon moment. Chaque palier franchi est annoncé une
+ * seule fois (le palier ne redescend jamais dans la partie).
  *
  * Module pur : aucun appel à `api`.
  */
 
-/** Points de santé mentale perdus par tick. */
-export const MENTAL_DECAY_PER_TICK = 0.1;
+/** Points de santé mentale perdus par tick (0,4 par seconde). */
+export const MENTAL_DECAY_PER_TICK = 0.02;
 
 /** Paliers, du plus haut au plus bas : `at` = valeur déclenchante. */
 export const MENTAL_STAGES = [

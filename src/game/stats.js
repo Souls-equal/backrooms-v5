@@ -22,13 +22,19 @@ import { damage } from "./health.js";
 import { startCameraWarningTint } from "./camera.js";
 
 /** Rythme de rafraîchissement de la barre de faim, en ticks. */
-const HUNGER_BAR_TICKS = 10;
+const HUNGER_BAR_TICKS = 5;
 /** Rythme d'affichage de l'endurance sous le réticule, en ticks. */
-const STAMINA_TEXT_TICKS = 2;
+const STAMINA_TEXT_TICKS = 1;
 /** Rythme de la perte de faim, en ticks. */
 const HUNGER_DECAY_TICKS = 40;
-/** Rythme des dégâts quand la santé mentale est au plus bas, en ticks. */
-const LOW_MENTAL_DAMAGE_TICKS = 30;
+/**
+ * Intervalle des dégâts quand la santé mentale est au plus bas, en ticks (7,5 s).
+ *
+ * La santé mentale s'avance maintenant à chaque tick (et non un tick sur cinq) :
+ * l'intervalle est donc exprimé en ticks pour que le rythme des dégâts ne change
+ * pas — 30 appels espacés de 5 ticks, c'était 150 ticks.
+ */
+const LOW_MENTAL_DAMAGE_TICKS = 150;
 /** Intervalle entre deux sons de soin, en millisecondes. */
 const HEAL_SOUND_INTERVAL_MS = 500;
 
