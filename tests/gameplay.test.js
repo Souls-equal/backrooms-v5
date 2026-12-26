@@ -268,6 +268,15 @@ test("un bloc de code peut lancer le tutoriel", () => {
   world.tick(2);
   assert.equal(world.context.backroomsPlayerStats("p1").tutorial, false);
   assert.match(world.textFor("p1"), /Tutorial complete!/);
+  /* Sortir du tutoriel vide l'inventaire : les verrous de slots et l'armure
+   * sont reposés, comme au retour au lobby après une partie. */
+  assert.equal(
+    world.inventoryOf("p1").filter((slot) => slot.customDisplayName === LOCKED_LABEL).length,
+    SHOP.lockedSlots,
+    "les slots verrouillés sont reposés",
+  );
+  assert.equal(armorOf(world, "p1").length, ARMOR.length, "l'armure reste portée");
+  assert.deepEqual(world.state.inventoryErrors, [], "aucune écriture refusée");
 });
 
 /* ------------------------------------------------------------------ *

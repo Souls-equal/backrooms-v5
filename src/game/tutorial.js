@@ -5,6 +5,7 @@
  * remet tout à zéro et renvoie le joueur au lobby.
  */
 
+import { SHOP } from "../config.js";
 import { GAME_MODES } from "../data/gameModes.js";
 import { STAT_RULES, applyGameMode } from "../data/statRules.js";
 import { LEVEL_SPAWN } from "../data/levels.js";
@@ -13,6 +14,7 @@ import { message } from "../utils/message.js";
 import { playerState, setFlag, setInventoryEnabled } from "./state.js";
 import { initMentalHealth, resetStamina, updateHungerDisplay } from "./stats.js";
 import { equipArmor, equipLoadout } from "./loadout.js";
+import { lockInventorySlots } from "./inventory.js";
 
 /** Démarre le tutoriel pour un joueur. */
 export function startTutorial(playerId) {
@@ -45,7 +47,10 @@ export function endTutorial(playerId) {
   state.hunger = STAT_RULES.hungerMax;
   state.stamina = createStamina(STAT_RULES.staminaMax);
   api.clearInventory(playerId);
-  /* L'inventaire reste ouvert au retour au lobby : l'armure est reposée. */
+  /* Le vidage emporte aussi les verrous de slots : ils sont reposés, sinon le
+   * joueur sort du tutoriel avec un inventaire entier. Puis l'armure, sur les
+   * slots d'équipement que les verrous ne touchent pas. */
+  lockInventorySlots(playerId, SHOP.lockedSlots);
   equipArmor(playerId);
 
   state.options.middleTextLower = "";

@@ -139,6 +139,8 @@ Troisième corollaire, appris en jeu : **on n'écrit pas dans un inventaire ferm
 
 Ordre imposé : tout ce qui touche l'inventaire (`clearInventory`, `lockInventorySlots`) passe **avant** `useInventory: false`, jamais après.
 
+Et `clearInventory` vide **tout**, verrous compris : chaque vidage est suivi de `lockInventorySlots` puis de la dotation. C'est vrai dans `resetGame` comme dans `endTutorial` — sortir du tutoriel rendait sinon au joueur ses 46 slots.
+
 Second corollaire, appris en jeu : `api.setPosition` fait recréer l'entité du joueur côté moteur, et l'équipement porté avant le déplacement ne survit pas au téléport. Le joueur arrivait donc dans le niveau **sans armure**, qui « apparaissait ensuite ». `startLevel` repose l'armure deux ticks après l'arrivée, puis à la fin du fondu noir : `setItemSlot` sur le même slot est idempotent, l'appel peut être répété sans risque.
 
 ## État : deux objets, aucune copie
