@@ -18,6 +18,8 @@ import { runCoroutine, sleep } from "../utils/scheduler.js";
 import { setEntitySettingsForEveryone, setMobDefaults } from "../utils/entities.js";
 import { enableCameraEffects } from "./camera.js";
 import { lockInventorySlots } from "./inventory.js";
+import { setInventoryEnabled } from "./state.js";
+import { equipArmor } from "./loadout.js";
 import { startLobbySystem } from "./lobby.js";
 
 /** Message d'accueil affiché au milieu de l'écran (durée en millisecondes). */
@@ -48,6 +50,9 @@ export function* introduction(playerId) {
   api.setMaxPlayers(LOBBY.minPlayers, LOBBY.maxPlayers);
   yield sleep(1);
 
+  /* L'introduction coupe l'inventaire : plus aucune écriture de slot n'est
+   * acceptée jusqu'à la fin de la séquence. */
+  setInventoryEnabled(playerId, false);
   api.setClientOptions(playerId, {
     useInventory: false,
     showProgressBar: false,
@@ -150,6 +155,9 @@ export function* introduction(playerId) {
     middleTextLower: [{ str: "You can start now.", style: { color: "#989764" } }],
     useInventory: true,
   });
+  /* L'inventaire est revenu : c'est maintenant que l'armure peut être posée. */
+  setInventoryEnabled(playerId, true);
+  equipArmor(playerId);
   yield sleep(1);
 
   lockInventorySlots(playerId, SHOP.lockedSlots);

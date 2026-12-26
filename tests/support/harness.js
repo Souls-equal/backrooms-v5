@@ -73,6 +73,9 @@ export function createWorld(options = {}) {
     clientOptions: [],
     clientOptionState: new Map(),
     inventory: new Map(),
+    /* Écritures d'inventaire refusées : le moteur les rejette quand le joueur
+     * n'a pas d'inventaire (`useInventory: false`, pendant l'introduction). */
+    inventoryErrors: [],
     qtes: new Map(),
     itemDrops: [],
     progressBars: [],
@@ -146,6 +149,12 @@ export function createWorld(options = {}) {
       state.clientOptionState.set(playerId, options);
     }
     options[option] = value;
+  }
+
+  /** Le joueur a-t-il un inventaire ouvert côté client ? */
+  function inventoryEnabled(playerId) {
+    const options = state.clientOptionState.get(playerId);
+    return !options || options.useInventory !== false;
   }
 
   const api = {
@@ -261,6 +270,10 @@ export function createWorld(options = {}) {
       return slotView(slots(playerId).get(index));
     },
     setItemSlot(playerId, index, name, amount, attributes) {
+      if (!inventoryEnabled(playerId)) {
+        state.inventoryErrors.push({ playerId, index, name, call: "setItemSlot" });
+        return;
+      }
       const map = slots(playerId);
       if (!name || name === "Air" || amount === 0) {
         map.delete(index);
@@ -275,6 +288,10 @@ export function createWorld(options = {}) {
       });
     },
     giveItem(playerId, itemName, amount, attributes) {
+      if (!inventoryEnabled(playerId)) {
+        state.inventoryErrors.push({ playerId, index: null, name: itemName, call: "giveItem" });
+        return false;
+      }
       const map = slots(playerId);
       for (let i = 0; i < 46; i++) {
         if (!map.has(i)) {

@@ -255,6 +255,9 @@ test("un bloc de code peut lancer le tutoriel", () => {
   assert.deepEqual(world.api.getPosition("p1"), LEVEL_SPAWN[0]);
   assert.equal(world.context.backroomsPlayerStats("p1").tutorial, true);
   assert.ok(world.option("p1", "showProgressBar"), "les statistiques sont actives");
+  /* Le tutoriel rouvre l'inventaire : la dotation suit. */
+  assert.equal(armorOf(world, "p1").length, ARMOR.length, "armure posée au tutoriel");
+  assert.deepEqual(world.state.inventoryErrors, [], "aucune écriture refusée");
 
   /* Le tutoriel est un mode : la santé mentale descend, la faim aussi. */
   const before = world.context.backroomsPlayerStats("p1").mental;
@@ -686,50 +689,58 @@ test("l'armure est reposée quand le joueur réapparaît", () => {
   assert.equal(world.api.getItemSlot("p1", 46).name, "Military Helmet");
 });
 
-test("l'armure survit au retour au lobby et à la partie suivante", () => {
+/** Slots d'équipement (46 à 50) occupés par l'armure. */
+function armorOf(world, playerId) {
+  return world.inventoryOf(playerId).filter((slot) => slot.index >= ARMOR_SLOT_MIN);
+}
+
+test("l'armure suit l'inventaire : rien quand il est fermé", () => {
   const world = startedWorld({ ownerDbId: "db-p1" });
+  assert.equal(armorOf(world, "p1").length, ARMOR.length);
+
   world.callbacks.playerCommand("p1", "/br reset");
   world.tick(5);
-  /* Le lobby vide l'inventaire puis repose l'armure : le joueur la porte aussi
-   * en attendant la partie suivante. */
-  assert.equal(
-    world.inventoryOf("p1").filter((slot) => slot.index >= ARMOR_SLOT_MIN).length,
-    ARMOR.length,
-    "l'armure est reposée au lobby",
-  );
+  /* Le lobby coupe l'inventaire (`useInventory: false`) : l'armure n'est pas
+   * posée, et surtout aucune écriture n'est tentée — le moteur la refuserait. */
+  assert.equal(armorOf(world, "p1").length, 0, "pas d'armure sans inventaire");
+  assert.deepEqual(world.state.inventoryErrors, [], "aucune écriture refusée");
 
   world.movePlayer("p1", ZONES.startNormal.min.slice());
   world.tick(LOBBY.loopTicks * 3);
   world.tick(LOBBY.countdownSeconds * LOBBY.countdownTicks + LOBBY.startDelayTicks + 80);
-  const armor = world.inventoryOf("p1").filter((slot) => slot.index >= ARMOR_SLOT_MIN);
-  assert.equal(armor.length, ARMOR.length, "les cinq pièces sont toujours là");
+  assert.equal(armorOf(world, "p1").length, ARMOR.length, "les cinq pièces reviennent");
+  assert.deepEqual(world.state.inventoryErrors, []);
 });
 
-test("l'armure est portée dès l'arrivée, pas après", () => {
-  /* À la connexion, avant même la fin de l'introduction. */
+test("l'armure n'arrive qu'avec l'inventaire, pas pendant l'introduction", () => {
   const world = createWorld();
   world.addPlayer("p1", "Alice", [0, 16, 0]);
   world.callbacks.onPlayerJoin("p1");
-  world.tick(1);
-  assert.equal(
-    world.inventoryOf("p1").filter((slot) => slot.index >= ARMOR_SLOT_MIN).length,
-    ARMOR.length,
-    "l'armure est posée au premier tick",
-  );
 
-  /* Et à l'arrivée dans un niveau : le téléport fait recréer l'entité, donc
-   * l'armure est reposée juste après le déplacement. */
-  const game = startedWorld({ ownerDbId: "db-p1" });
-  game.api.setItemSlot("p1", 46, "Air", 0, {});
-  game.callbacks.playerCommand("p1", "/br level 2");
-  game.tick(3);
-  assert.equal(game.api.getItemSlot("p1", 46).name, "Military Helmet");
+  /* Introduction : pas d'inventaire, donc aucune écriture au moteur. */
+  world.tick(30);
+  assert.equal(armorOf(world, "p1").length, 0, "rien pendant l'introduction");
+  assert.deepEqual(world.state.inventoryErrors, [], "aucune écriture refusée");
+
+  /* Fin de l'introduction : l'inventaire revient, l'armure avec lui. */
+  for (let i = 0; i < INTRO_TICKS; i++) {
+    world.tick(1);
+    if (armorOf(world, "p1").length === ARMOR.length) break;
+  }
+  assert.equal(armorOf(world, "p1").length, ARMOR.length, "l'armure arrive avec l'inventaire");
+  assert.deepEqual(world.state.inventoryErrors, []);
 });
 
-/* ------------------------------------------------------------------ *
- * Ascenseur et sortie de niveau
- * ------------------------------------------------------------------ */
-
+test("l'armure est reposée après la téléportation d'un niveau", () => {
+  /* `setPosition` recrée l'entité du joueur : l'équipement posé avant le
+   * déplacement ne survit pas, il faut le reposer une fois arrivé. */
+  const world = startedWorld({ ownerDbId: "db-p1" });
+  world.api.setItemSlot("p1", 46, "Air", 0, {});
+  world.callbacks.playerCommand("p1", "/br level 2");
+  world.tick(3);
+  assert.equal(world.api.getItemSlot("p1", 46).name, "Military Helmet");
+  assert.deepEqual(world.state.inventoryErrors, []);
+});
 test("cinq blocs du niveau 3 ouvrent la sortie", () => {
   const world = startedWorld({ ownerDbId: "db-p1" });
   world.callbacks.playerCommand("p1", "/br level 3");

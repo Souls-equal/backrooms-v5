@@ -13,9 +13,9 @@ Le code d'origine était un seul World Code de 2 489 lignes, sans build, sans te
 | | Avant (`legacy/oldCode.js`) | Maintenant |
 | --- | --- | --- |
 | Code de jeu | 1 fichier, 2 489 lignes | 41 modules, 4 610 lignes dans `src/` |
-| Collé dans Bloxd | le fichier source entier | `world-code/worldCode.js`, 76 548 caractères (15,0 % de la limite de 512 000) |
+| Collé dans Bloxd | le fichier source entier | `world-code/worldCode.js`, 77 023 caractères (15,0 % de la limite de 512 000) |
 | Ordonnancement | objet global `S` du Code Loader, `eval()` pour remettre les états | `src/utils/scheduler.js`, aucun `eval` |
-| Tests | aucun | 114 tests `node:test` sur le bundle réel, en moins de 3 s |
+| Tests | aucun | 115 tests `node:test` sur le bundle réel, en moins de 3 s |
 | Vérification avant livraison | à l'œil, en jeu | `npm run check` + `npm test` + workflow GitHub |
 
 Le bundle reste lisible : esbuild compacte la syntaxe et les espaces, mais **pas** les noms (`minifyIdentifiers: false`), pour qu'un `F12` dans Bloxd montre encore `generationStep` et `LOOT_BLOCKS` plutôt que des `a`, `b`, `c`. C'est le compromis des autres dépôts du même propriétaire.
@@ -135,7 +135,9 @@ Les slots 46 à 50 sont les **slots d'armure** de Bloxd, au-delà des 46 slots d
 
 Elle est protégée des trois côtés (`src/game/inventory.js`) : impossible de la sortir de son slot (`preventChange`), impossible de jeter une pièce (`preventDrop`), et impossible de glisser un autre objet **sur** un slot d'armure pour la remplacer. Un objet ordinaire, lui, se déplace et se jette normalement, et les slots verrouillés gardent leur propre protection.
 
-L'armure est portée **dès le premier tick** : à la connexion, à l'entrée en partie, au retour au lobby et à chaque réapparition. Le téléport qui ouvre un niveau fait recréer l'entité du joueur côté moteur, et l'équipement posé avant le déplacement n'y survit pas — d'où deux reposes juste après l'arrivée et à la fin du fondu (`setItemSlot` sur le même slot est idempotent).
+L'armure suit l'**inventaire** : elle n'est posée que lorsque le joueur a un inventaire ouvert (`useInventory: true`). Pendant l'introduction, l'inventaire est coupé et le moteur refuse toute écriture de slot — équiper à ce moment-là lève une erreur. Elle arrive donc à la **fin de l'introduction** (inventaire rendu), au début d'une partie, au début du tutoriel, après le téléport qui ouvre un niveau et à chaque réapparition. Au lobby après une partie, l'inventaire est de nouveau coupé : pas d'armure, et `equipLoadout` la remet au lancement suivant.
+
+Le téléport d'ouverture de niveau fait recréer l'entité du joueur côté moteur, et l'équipement posé avant le déplacement n'y survit pas — d'où deux reposes juste après l'arrivée et à la fin du fondu (`setItemSlot` sur le même slot est idempotent).
 
 ## Le vendeur et le vol
 
@@ -233,7 +235,7 @@ npm run build     # écrit world-code/worldCode.js
 npm run watch     # reconstruit à chaque sauvegarde dans src/
 npm run check     # build à jour + syntaxe de chaque fichier source et du bundle
 npm run bench     # coût d'un tick et temps de remplissage d'un niveau
-npm test          # 114 tests node:test sur le bundle réel
+npm test          # 115 tests node:test sur le bundle réel
 ```
 
 - **Ne modifie jamais `world-code/worldCode.js` à la main** : il est généré. Modifie `src/`, puis `npm run build`.
@@ -249,7 +251,7 @@ npm test          # 114 tests node:test sur le bundle réel
 | `tests/core.test.js` (22) | endurance, santé mentale, butin, boutique, WFC, caméra — modules purs |
 | `tests/data.test.js` (11) | intégrité des tables : modèles, butin, recettes, prix, zones, modes |
 | `tests/world.test.js` (18) | bundle réel : arrivée, intro, lobby, compte à rebours, lancement, génération (pipeline, marqueurs), monstres, mort, retour au lobby |
-| `tests/gameplay.test.js` (46) | faim, endurance, soins, caisses, boutique et vol, santé mentale, dotation et armure, ascenseur, sortie de niveau, commandes, API publique |
+| `tests/gameplay.test.js` (47) | faim, endurance, soins, caisses, boutique et vol, santé mentale, dotation et armure, ascenseur, sortie de niveau, commandes, API publique |
 | `tests/bundle.test.js` (8) | contraintes du fichier livré : taille, pas d'`import`/`await`/`eval`, callbacks présents, pas d'emoji |
 
 ## Ce que le moteur d'aujourd'hui permet

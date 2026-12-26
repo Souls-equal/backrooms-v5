@@ -46,6 +46,14 @@ export function createPlayerState() {
     inLevel: false,
     /** Cache des options client à renvoyer au moteur à chaque tick. */
     options: {},
+    /**
+     * Le joueur a-t-il un inventaire (`useInventory`) ?
+     *
+     * Pendant l'introduction il n'en a pas : toute écriture de slot est alors
+     * refusée par le moteur. On tient donc le drapeau ici plutôt que de le
+     * redemander à `api`, qui ne sait pas le relire.
+     */
+    inventoryOn: false,
     /** Dernières positions échantillonnées (spawn de monstre). */
     mobSamples: [],
   };
@@ -64,6 +72,22 @@ export function playerState(playerId) {
 /** Oublie complètement un joueur (départ, fin de partie). */
 export function forgetPlayer(playerId) {
   players.delete(playerId);
+}
+
+/**
+ * Note l'état de l'inventaire d'un joueur.
+ *
+ * À appeler juste après tout `setClientOptions` qui touche `useInventory` :
+ * c'est la seule trace de cet état, et `equipArmor` s'y fie pour ne pas écrire
+ * dans un inventaire fermé (ce que le moteur refuse, erreur à la clé).
+ */
+export function setInventoryEnabled(playerId, enabled) {
+  playerState(playerId).inventoryOn = enabled;
+}
+
+/** Le joueur peut-il recevoir des objets (inventaire ouvert) ? */
+export function isInventoryEnabled(playerId) {
+  return playerState(playerId).inventoryOn;
 }
 
 /** Active ou désactive un interrupteur de simulation. */
