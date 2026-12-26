@@ -13,9 +13,9 @@ Le code d'origine était un seul World Code de 2 489 lignes, sans build, sans te
 | | Avant (`legacy/oldCode.js`) | Maintenant |
 | --- | --- | --- |
 | Code de jeu | 1 fichier, 2 489 lignes | 41 modules, 4 610 lignes dans `src/` |
-| Collé dans Bloxd | le fichier source entier | `world-code/worldCode.js`, 73 027 caractères (14,3 % de la limite de 512 000) |
+| Collé dans Bloxd | le fichier source entier | `world-code/worldCode.js`, 76 213 caractères (14,9 % de la limite de 512 000) |
 | Ordonnancement | objet global `S` du Code Loader, `eval()` pour remettre les états | `src/utils/scheduler.js`, aucun `eval` |
-| Tests | aucun | 108 tests `node:test` sur le bundle réel, en moins de 3 s |
+| Tests | aucun | 111 tests `node:test` sur le bundle réel, en moins de 3 s |
 | Vérification avant livraison | à l'œil, en jeu | `npm run check` + `npm test` + workflow GitHub |
 
 Le bundle reste lisible : esbuild compacte la syntaxe et les espaces, mais **pas** les noms (`minifyIdentifiers: false`), pour qu'un `F12` dans Bloxd montre encore `generationStep` et `LOOT_BLOCKS` plutôt que des `a`, `b`, `c`. C'est le compromis des autres dépôts du même propriétaire.
@@ -166,23 +166,62 @@ Réservées à `OWNER_DB_ID` ; un autre joueur reçoit un refus explicite.
 | `/br money <n>` | fixe l'or du joueur |
 | `/br help` | liste des commandes |
 
-## API publique du monde
+## Fonctions pour les blocs de code
 
-Pour les blocs de code et les boutons du monde, le bundle pose un objet unique sur `globalThis.Backrooms` (`src/game/publicApi.js`) — Bloxd n'offre pas de modules aux objets du monde :
+Un bloc de code du monde ne peut appeler **qu'une fonction affectée à un nom global**, sous la forme `nom = () => {}` — exactement la forme des callbacks du moteur. Un objet (`globalThis.Backrooms.startTutorial`) n'est **pas** joignable depuis un bloc de code : c'est ce qui empêchait le tutoriel de démarrer. Le bundle affecte donc chaque action à plat, avec les noms du paste d'origine, pour que les boutons déjà posés continuent de fonctionner.
 
-| Membre | Rôle |
+Implémentations : [`src/game/worldApi.js`](src/game/worldApi.js). Affectations : [`src/worldCode.js`](src/worldCode.js). Chacune est enveloppée : une erreur est journalisée, l'appel rend `undefined`, le tick continue.
+
+### Tutoriel
+
+```js
+// dans un bloc de code du monde
+startTutorial(playerId);   // le joueur passe en tutoriel, le lobby continue pour les autres
+endTutorial(playerId);     // il revient au lobby
+```
+
+### Partie
+
+| Fonction | Rôle |
 | --- | --- |
-| `version` | version du World Code (`5.0.0`) |
-| `level()` / `password()` | niveau courant, mot de passe de l'ascenseur |
-| `status()` | diagnostic de la génération (`queued`, `pending`, `placed`, `paused`) |
-| `startLevel(n)` / `resetGame()` | piloter la partie |
-| `enterTutorial(id)` / `leaveTutorial(id)` | tutoriel |
-| `giveShopItem(id, item, n)` | poser un article non payé dans l'inventaire |
-| `getGold(id)` / `setGold(id, n)` | porte-monnaie |
-| `playerStats(id)` | faim, santé mentale, endurance, épuisement, mode |
-| `cameraWarning(id, ticks, alpha, r, g, b)` | halo coloré sur la caméra |
-| `blockCamera(id, ticks)` | couper les effets caméra (fondu) |
-| `announce(texte)` | message système à tout le monde |
+| `startTutorial(playerId)` | tutoriel pour un joueur (le lobby continue pour les autres) |
+| `endTutorial(playerId)` | sortie du tutoriel |
+| `startLevel(n)` | lance un niveau (0 = tutoriel, 1 à 5) |
+| `resetGame()` | retour au lobby |
+| `startLobbySystem()` | (re)démarre la boucle du lobby |
+
+### Boutique, inventaire, monstres
+
+| Fonction | Rôle |
+| --- | --- |
+| `giveShopItem(playerId, itemName, n)` | pose un article non payé dans l'inventaire |
+| `trySpawnSeller(playerId)` | fait venir le vendeur dans la boutique |
+| `lockInventorySlots(playerId, n)` / `unlockSlot(playerId, n)` | verrouille / libère des slots |
+| `spawnMonster(type, position)` | fait apparaître un monstre (1 = smiler, 2 = silhouette) |
+| `setMobDefaults(mobType, settings)` | réglages par défaut d'un type de mob |
+| `spawnDeadBody(position)` | laisse un corps à cet endroit |
+
+### Caméra, messages, statistiques
+
+| Fonction | Rôle |
+| --- | --- |
+| `toggleCameraEffects(playerId)` | coupe / réactive les effets caméra |
+| `startCameraWarningTint(playerId, ticks, alpha, r, g, b)` | halo coloré sur la caméra |
+| `blockCameraEffectsTemporarily(playerId, ticks)` | suspend les effets (fondu) |
+| `message(playerId, text, color, time)` | message privé, aux couleurs du jeu |
+| `damage(playerId, n)` / `changeHunger(playerId, n)` | dégâts (négatif = soin) / faim |
+| `getGold(playerId)` / `setGold(playerId, n)` | porte-monnaie |
+
+### Diagnostic
+
+| Fonction | Rôle |
+| --- | --- |
+| `backroomsVersion()` | version du World Code |
+| `backroomsLevel()` / `backroomsPassword()` | niveau courant, mot de passe de l'ascenseur |
+| `backroomsStatus()` | `{level, paused, queued, inFlight, placed, tickMs, worstTickMs}` |
+| `backroomsPlayerStats(playerId)` | `{hunger, mental, stamina, exhausted, tutorial, mode, dead}` |
+
+Le build **échoue** si l'une de ces fonctions n'est plus affectée à plat (`tools/build-world-code.mjs`, liste `WORLD_FUNCTIONS`) : c'est la régression qui avait rendu le tutoriel inlançable, et elle ne peut plus passer inaperçue.
 
 ## Développer
 
@@ -192,7 +231,7 @@ npm run build     # écrit world-code/worldCode.js
 npm run watch     # reconstruit à chaque sauvegarde dans src/
 npm run check     # build à jour + syntaxe de chaque fichier source et du bundle
 npm run bench     # coût d'un tick et temps de remplissage d'un niveau
-npm test          # 108 tests node:test sur le bundle réel
+npm test          # 111 tests node:test sur le bundle réel
 ```
 
 - **Ne modifie jamais `world-code/worldCode.js` à la main** : il est généré. Modifie `src/`, puis `npm run build`.
@@ -208,8 +247,8 @@ npm test          # 108 tests node:test sur le bundle réel
 | `tests/core.test.js` (22) | endurance, santé mentale, butin, boutique, WFC, caméra — modules purs |
 | `tests/data.test.js` (11) | intégrité des tables : modèles, butin, recettes, prix, zones, modes |
 | `tests/world.test.js` (18) | bundle réel : arrivée, intro, lobby, compte à rebours, lancement, génération (pipeline, marqueurs), monstres, mort, retour au lobby |
-| `tests/gameplay.test.js` (41) | faim, endurance, soins, caisses, boutique et vol, santé mentale, dotation et armure, ascenseur, sortie de niveau, commandes, API publique |
-| `tests/bundle.test.js` (7) | contraintes du fichier livré : taille, pas d'`import`/`await`/`eval`, callbacks présents, pas d'emoji |
+| `tests/gameplay.test.js` (43) | faim, endurance, soins, caisses, boutique et vol, santé mentale, dotation et armure, ascenseur, sortie de niveau, commandes, API publique |
+| `tests/bundle.test.js` (8) | contraintes du fichier livré : taille, pas d'`import`/`await`/`eval`, callbacks présents, pas d'emoji |
 
 ## Ce que le moteur d'aujourd'hui permet
 

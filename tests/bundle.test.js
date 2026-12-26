@@ -80,6 +80,17 @@ test("les appels d'API indispensables sont présents", () => {
   }
 });
 
+test("les fonctions des blocs de code sont à plat, pas dans un objet", () => {
+  const code = readBundle();
+  /* Bloxd n'expose à un bloc de code que les fonctions affectées à un nom
+   * global (`nom = () => {}`) : un objet n'y est pas joignable. */
+  for (const name of ["startTutorial", "endTutorial", "startLevel", "resetGame", "message"]) {
+    const flat = new RegExp("(?:^|[;,\\s{}])" + name + "\\s*=\\s*\\(?[^)]*\\)?\\s*=>");
+    assert.ok(flat.test(code), "fonction globale absente ou encapsulée : " + name);
+  }
+  assert.equal(/globalThis\.Backrooms\s*=/.test(code), false, "plus d'objet global");
+});
+
 test("aucun emoji dans le bundle", () => {
   const code = readBundle();
   const emoji = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}]/u;

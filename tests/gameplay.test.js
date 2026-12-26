@@ -158,26 +158,113 @@ test("un objet sans effet n'est pas consommé", () => {
  * API publique du monde
  * ------------------------------------------------------------------ */
 
-test("l'API publique est installée pour les blocs de code", () => {
+test("les fonctions des blocs de code sont globales, à plat", () => {
   const world = startedWorld();
-  const publicApi = world.context.Backrooms;
-  assert.ok(publicApi, "globalThis.Backrooms existe");
-  assert.equal(typeof publicApi.version, "string");
-  assert.equal(publicApi.level(), 1);
-  assert.match(publicApi.password(), /^\d{4}$/, "le mot de passe de l'ascenseur est tiré");
+  const global = world.context;
 
-  const stats = publicApi.playerStats("p1");
+  /* Un bloc de code n'appelle que des noms globaux (`nom = () => {}`) : c'est
+   * la forme sous laquelle le bundle les affecte. */
+  const expected = [
+    "startTutorial",
+    "endTutorial",
+    "startLevel",
+    "resetGame",
+    "startLobbySystem",
+    "giveShopItem",
+    "trySpawnSeller",
+    "lockInventorySlots",
+    "unlockSlot",
+    "spawnMonster",
+    "setMobDefaults",
+    "spawnDeadBody",
+    "toggleCameraEffects",
+    "startCameraWarningTint",
+    "blockCameraEffectsTemporarily",
+    "message",
+    "damage",
+    "changeHunger",
+    "getGold",
+    "setGold",
+    "backroomsVersion",
+    "backroomsLevel",
+    "backroomsPassword",
+    "backroomsStatus",
+    "backroomsPlayerStats",
+  ];
+  for (const name of expected) {
+    assert.equal(typeof global[name], "function", "fonction globale manquante : " + name);
+  }
+  assert.equal(global.Backrooms, undefined, "plus d'objet : il n'est pas joignable d'un bloc");
+
+  assert.equal(global.backroomsLevel(), 1);
+  assert.match(global.backroomsPassword(), /^\d{4}$/, "le mot de passe est tiré");
+  assert.equal(typeof global.backroomsVersion(), "string");
+
+  const stats = global.backroomsPlayerStats("p1");
   assert.equal(typeof stats.hunger, "number");
   assert.equal(typeof stats.mental, "number");
-  assert.match(stats.mode, /^(normal|hard)$/);
+  assert.match(stats.mode, /^(normal|hardcore)$/);
 
-  publicApi.giveShopItem("p1", "Apple", 2);
+  global.giveShopItem("p1", "Apple", 2);
   assert.ok(world.inventoryOf("p1").some((slot) => slot.name === "Apple"));
 
-  publicApi.setGold("p1", 250);
-  assert.equal(publicApi.getGold("p1"), 250);
+  global.setGold("p1", 250);
+  assert.equal(global.getGold("p1"), 250);
 
-  assert.equal(typeof publicApi.status().queued, "number");
+  const status = global.backroomsStatus();
+  assert.equal(typeof status.queued, "number");
+  assert.equal(typeof status.tickMs, "number");
+});
+
+test("les fonctions globales agissent vraiment, sans se mordre la queue", () => {
+  const world = startedWorld();
+  const global = world.context;
+
+  /* Chaque nom global porte le même nom qu'une fonction interne au bundle :
+   * c'est le renommage fait au build qui évite la récursion infinie. */
+  global.message("p1", "Hello from a code block", "red", 4);
+  assert.match(world.textFor("p1"), /Hello from a code block/);
+
+  world.setHealth("p1", 20);
+  global.damage("p1", 5);
+  assert.equal(world.healthOf("p1"), 15);
+
+  global.setGold("p1", 42);
+  assert.equal(global.getGold("p1"), 42);
+
+  global.changeHunger("p1", -10);
+  assert.ok(global.backroomsPlayerStats("p1").hunger < 100);
+
+  global.startLevel(2);
+  world.tick(5);
+  assert.equal(global.backroomsLevel(), 2);
+
+  const mobs = world.state.mobs.size;
+  global.spawnMonster(1, [5, -403, 5]);
+  assert.equal(world.state.mobs.size, mobs + 1);
+});
+
+test("un bloc de code peut lancer le tutoriel", () => {
+  const world = lobbyWorld();
+
+  /* C'est l'appel que fait un bloc de code du monde, avec l'identifiant du
+   * joueur : il n'y avait avant aucune fonction globale pour le faire. */
+  world.context.startTutorial("p1");
+  world.tick(2);
+
+  assert.deepEqual(world.api.getPosition("p1"), LEVEL_SPAWN[0]);
+  assert.equal(world.context.backroomsPlayerStats("p1").tutorial, true);
+  assert.ok(world.option("p1", "showProgressBar"), "les statistiques sont actives");
+
+  /* Le tutoriel est un mode : la santé mentale descend, la faim aussi. */
+  const before = world.context.backroomsPlayerStats("p1").mental;
+  world.tick(100);
+  assert.ok(world.context.backroomsPlayerStats("p1").mental < before);
+
+  world.context.endTutorial("p1");
+  world.tick(2);
+  assert.equal(world.context.backroomsPlayerStats("p1").tutorial, false);
+  assert.match(world.textFor("p1"), /Tutorial complete!/);
 });
 
 /* ------------------------------------------------------------------ *
@@ -599,12 +686,12 @@ test("cinq blocs du niveau 3 ouvrent la sortie", () => {
 
   world.callbacks.onPlayerClick("p1", false, 10, -500, 10, "Engraved Stone", null);
   world.tick(100);
-  assert.equal(world.context.Backrooms.level(), 4, "la sortie mène au niveau suivant");
+  assert.equal(world.context.backroomsLevel(), 4, "la sortie mène au niveau suivant");
 });
 
 test("le bloc de pierre de lune devient un coffre au mot de passe", () => {
   const world = startedWorld();
-  const password = world.context.Backrooms.password();
+  const password = world.context.backroomsPassword();
   assert.match(password, /^\d{4}$/);
 
   world.callbacks.onPlayerClick("p1", false, 10, -300, 10, "Block of Moonstone", null);
@@ -625,7 +712,7 @@ test("l'échelle de sortie explique où aller, et marche sur le bon bloc", () =>
 
   world.callbacks.onPlayerClick("p1", false, 10, -300, 10, "Potato Block", null);
   world.tick(30);
-  assert.equal(world.context.Backrooms.level(), 2, "le bon bloc descend d'un niveau");
+  assert.equal(world.context.backroomsLevel(), 2, "le bon bloc descend d'un niveau");
 });
 
 test("le code de l'ascenseur reste affiché après la réparation", () => {
@@ -646,7 +733,7 @@ test("le code de l'ascenseur reste affiché après la réparation", () => {
   world.setHeld("p1", { name: "Maple Ladder" });
   world.callbacks.onPlayerClick("p1", false, 10, -300, 10, "Potato Block", null);
   world.tick(40);
-  assert.equal(world.context.Backrooms.level(), 2);
+  assert.equal(world.context.backroomsLevel(), 2);
   assert.equal(world.option("p1", "middleTextUpper"), "");
 });
 

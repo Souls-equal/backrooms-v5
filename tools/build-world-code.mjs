@@ -13,8 +13,9 @@
 //   npm run watch    reconstruit automatiquement à chaque sauvegarde
 //
 // Un bundle n'est accepté que s'il contient encore ce que Bloxd lit depuis
-// l'extérieur du code : les affectations de callbacks. Un renommage qui
-// casserait un callback se voit ici, pas en jeu : un callback absent ne lève
+// l'extérieur du code : les affectations de callbacks, et les fonctions que les
+// blocs de code du monde appellent (`nom = () => {}`). Un renommage qui
+// casserait l'un ou l'autre se voit ici, pas en jeu : un nom absent ne lève
 // aucune erreur, il ne se passe simplement jamais rien.
 
 import fs from "node:fs";
@@ -51,6 +52,41 @@ const CALLBACKS = [
   "playerCommand",
 ];
 
+/**
+ * Fonctions appelables depuis un bloc de code du monde.
+ *
+ * Elles doivent exister à plat, sous la forme `nom = () => {}` : un objet
+ * (`globalThis.Backrooms.startTutorial`) n'est pas joignable d'un bloc de code,
+ * et c'est exactement le bug qui empêchait le tutoriel de démarrer.
+ */
+const WORLD_FUNCTIONS = [
+  "startTutorial",
+  "endTutorial",
+  "startLevel",
+  "resetGame",
+  "startLobbySystem",
+  "giveShopItem",
+  "trySpawnSeller",
+  "lockInventorySlots",
+  "unlockSlot",
+  "spawnMonster",
+  "setMobDefaults",
+  "spawnDeadBody",
+  "toggleCameraEffects",
+  "startCameraWarningTint",
+  "blockCameraEffectsTemporarily",
+  "message",
+  "damage",
+  "changeHunger",
+  "getGold",
+  "setGold",
+  "backroomsVersion",
+  "backroomsLevel",
+  "backroomsPassword",
+  "backroomsStatus",
+  "backroomsPlayerStats",
+];
+
 /** Appels d'API sans lesquels le jeu ne peut pas fonctionner. */
 const REQUIRED_CALLS = [
   "setClientOptions",
@@ -78,6 +114,12 @@ function validate(code) {
     const assignment = new RegExp(`(?:^|[;,\\s{}])${callback}\\s*=`);
     if (!assignment.test(code)) {
       throw new Error(`Callback perdu au bundling : ${callback}`);
+    }
+  }
+  for (const name of WORLD_FUNCTIONS) {
+    const assignment = new RegExp(`(?:^|[;,\\s{}])${name}\\s*=\\s*\\(?[^)]*\\)?\\s*=>`);
+    if (!assignment.test(code)) {
+      throw new Error(`Fonction de bloc de code perdue au bundling : ${name} (attendu : ${name} = () => {})`);
     }
   }
   for (const call of REQUIRED_CALLS) {
