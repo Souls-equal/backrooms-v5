@@ -35,14 +35,37 @@ const FULL_BLACK_MESH = [
   ["ArmRightMesh", "Box", { texture: "black_concrete", width: 0.25, height: 0.73, depth: 0.25 }, [0, -0.36, 0], [0, 0, 0]],
 ];
 
-/** Tête jaune lumineuse, corps masqué (type 1). */
+/**
+ * Smiler (type 1) : corps noir et tête jaune.
+ *
+ * L'original ne prévoyait qu'une tête, avec la texture
+ * `patterned_glass_yellow` — un nom qui n'existe pas dans le jeu, si bien que
+ * le smiler n'était qu'un monstre invisible. La tête prend `yellow_concrete`
+ * (même famille que le `black_concrete` de la silhouette) et le corps garde la
+ * silhouette noire : une tête jaune flottante se lirait comme un bug.
+ */
 const SMILER_MESH = [
-  ["HeadMesh", "Box", { texture: "patterned_glass_yellow", width: 0.5, height: 0.6, depth: 0.5 }, [0, 0.24, 0], [0, 0, 0]],
+  ["HeadMesh", "Box", { texture: "yellow_concrete", width: 0.5, height: 0.6, depth: 0.5 }, [0, 0.24, 0], [0, 0, 0]],
+  ...FULL_BLACK_MESH.slice(1),
 ];
 
-/** Applique une silhouette nœud par nœud, quatre ticks après le spawn. */
+/**
+ * Applique une silhouette nœud par nœud, à distance du spawn.
+ *
+ * Une entité qui vient d'apparaître n'a pas encore ses nœuds de mesh : un appel
+ * dans le tick du spawn — ou juste après — est refusé par le moteur, sans lever
+ * d'erreur. Comme rien ne permet de relire ce qui a été attaché, la silhouette
+ * est reposée plusieurs fois (`MOBS.meshAttempts`), espacées de
+ * `MOBS.meshRetryTicks` : réattacher un nœud déjà habillé est sans effet, alors
+ * qu'un seul essai manqué laisse un monstre invisible.
+ */
 export function adaptMesh(entityId, mesh) {
-  afterTicks(() => {
+  let attempt = 0;
+
+  const apply = () => {
+    attempt += 1;
+    /* Le monstre a pu mourir ou être retiré entre deux tentatives. */
+    if (api.getMobIds().indexOf(entityId) === -1) return;
     try {
       for (let i = 0; i < mesh.length; i++) {
         const node = mesh[i];
@@ -51,7 +74,10 @@ export function adaptMesh(entityId, mesh) {
     } catch (error) {
       reportError("apparence du monstre", error);
     }
-  }, 4);
+    if (attempt < MOBS.meshAttempts) afterTicks(apply, MOBS.meshRetryTicks);
+  };
+
+  afterTicks(apply, MOBS.meshDelayTicks);
 }
 
 /**

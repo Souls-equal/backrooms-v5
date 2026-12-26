@@ -116,7 +116,9 @@ Un emplacement met donc **4 ticks** à rendre un chunk, et `GENERATION.maxInFlig
 
 ## Monstres
 
-Un monstre est une `Draugr Huntress` rendue quasi invisible (`setPlayerOpacity` à 0,001) et habillée de blocs noirs, ou un **smiler** : une tête jaune seule, sans corps. Les deux formes existaient dans l'original, seule la silhouette noire était utilisée ; `MOBS.smilerChance` les partage maintenant.
+Un monstre est une `Draugr Huntress` rendue quasi invisible (`setPlayerOpacity` à 0,001) et habillée de blocs : silhouette entièrement noire (type 2), ou **smiler** — corps noir, tête jaune (type 1). Les deux formes existaient dans l'original, seule la silhouette noire était utilisée ; `MOBS.smilerChance` les partage maintenant.
+
+La silhouette est posée **huit ticks après l'apparition**, puis reposée deux fois (`MOBS.meshDelayTicks`, `meshAttempts`, `meshRetryTicks`). Deux raisons : le moteur refuse `updateEntityNodeMeshAttachment` sur une entité qui vient de naître (sans lever d'erreur), et rien ne permet de relire si l'attachement a pris — réattacher un nœud déjà habillé est sans effet, alors qu'un seul essai manqué laisse un monstre invisible, puisque son modèle est transparent. La texture du smiler est `yellow_concrete`, de la même famille que le `black_concrete` de la silhouette : le nom prévu par l'original (`patterned_glass_yellow`) n'existe pas dans le jeu.
 
 Les rayons de traque du type sont posés une fois, au premier niveau (`MOBS.settings` → `setMobDefaults`) : sans eux, le mob garde les valeurs par défaut du moteur. Les dégâts, eux, ne sont pas fixés par le code.
 
@@ -132,6 +134,8 @@ Deux choses, et pas une de plus, à chaque début de partie (`src/game/loadout.j
 L'armure ne se retire pas, et c'est le moteur qui est mis à contribution, pas la logique de jeu : `onPlayerMoveInvenItem` refuse le déplacement (`preventChange`) quand le slot d'origine **ou** d'arrivée est un slot d'armure, ou quand l'objet est une pièce de la dotation ; `onPlayerDropItem` refuse de même (`preventDrop`). Le slot d'arrivée n'est lu que s'il est fourni : le moteur ne passe pas toujours le second index, et le code ne peut pas le supposer.
 
 Corollaire : la dotation est reposée à chaque `startGame`, à chaque `startTutorial` et à chaque `onRespawnRequest` — le lobby vide l'inventaire avec `api.clearInventory`, donc rien ne survit d'une partie à l'autre sauf ce que la dotation remet.
+
+Second corollaire, appris en jeu : `api.setPosition` fait recréer l'entité du joueur côté moteur, et l'équipement porté avant le déplacement ne survit pas au téléport. Le joueur arrivait donc dans le niveau **sans armure**, qui « apparaissait ensuite ». `startLevel` repose l'armure deux ticks après l'arrivée, puis à la fin du fondu noir : `setItemSlot` sur le même slot est idempotent, l'appel peut être répété sans risque.
 
 ## État : deux objets, aucune copie
 
@@ -197,4 +201,5 @@ Conséquence : un test qui passe dit quelque chose du **fichier livré**, pas d'
 - Les callbacks du moteur ne signalent pas leurs erreurs : tout doit être attrapé dans le World Code.
 - `api.getPlayerDbId` donne un identifiant permanent (utilisé pour `OWNER_DB_ID` et le propriétaire du coffre) ; un pseudo, non.
 - Le coût serveur d'un `copyChunk` n'est pas mesurable depuis le World Code : le bench mesure notre code, pas le moteur. C'est pourquoi le nombre de copies simultanées (`GENERATION.maxInFlight`) reste une valeur prudente et réglable, plutôt qu'une valeur « optimale » calculée.
+- Un appel sur une entité fraîchement créée (`updateEntityNodeMeshAttachment`, équipement après un téléport) peut être **ignoré sans erreur** : il faut différer, puis repriser. Un appel qui ne lève rien n'est pas un appel qui a marché.
 - `api.now()` sert d'horloge pour les durées longues (soins) et pour la mesure du tick (`utils/perf.js`) ; sa résolution n'est pas garantie, d'où la moyenne glissante sur 100 ticks plutôt qu'une mesure par tick.

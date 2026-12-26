@@ -135,6 +135,19 @@ export const MOBS = {
   /** Part de « smilers » (tête jaune seule) parmi les apparitions. */
   smilerChance: 0.35,
   /**
+   * Ticks d'attente avant d'habiller un monstre.
+   *
+   * Le moteur refuse `updateEntityNodeMeshAttachment` sur une entité qui vient
+   * d'apparaître : elle n'existe qu'au tick suivant, et ses nœuds de mesh un
+   * peu après. Une tentative trop tôt est simplement ignorée — le monstre reste
+   * alors invisible, puisque son corps est rendu transparent
+   * (`setPlayerOpacity` à 0,001) et que ce sont les blocs qui l'habillent.
+   */
+  meshDelayTicks: 8,
+  /** Deuxième et troisième tentatives, si la première est tombée trop tôt. */
+  meshAttempts: 3,
+  meshRetryTicks: 8,
+  /**
    * Réglages du type de mob, appliqués une fois au premier niveau.
    *
    * Sans eux, le monstre garde les valeurs par défaut du moteur : il peut

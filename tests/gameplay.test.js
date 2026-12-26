@@ -9,7 +9,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import { createWorld } from "./support/harness.js";
-import { LOBBY, SHOP, ZONES } from "../src/config.js";
+import { LOBBY, MOBS, SHOP, ZONES } from "../src/config.js";
 import { LEVEL_SPAWN } from "../src/data/levels.js";
 import { LOCKED_LABEL } from "../src/game/inventory.js";
 import { ITEM_STATS } from "../src/data/items.js";
@@ -587,6 +587,44 @@ test("le propriétaire peut renvoyer tout le monde au lobby", () => {
 });
 
 /* ------------------------------------------------------------------ *
+ * Monstres : apparence
+ * ------------------------------------------------------------------ */
+
+test("la silhouette d'un monstre arrive après le spawn, puis est reposée", () => {
+  const world = startedWorld();
+
+  /* Un appel dans le tick du spawn est refusé par le moteur : la silhouette est
+   * donc posée à distance, puis reposée plusieurs fois. */
+  const mobId = world.context.spawnMonster(2, [5, -303, 5]);
+  assert.ok(mobId, "le monstre apparaît");
+  assert.equal(world.state.meshes.has(mobId), false, "rien n'est attaché au tick du spawn");
+
+  world.tick(MOBS.meshDelayTicks - 1);
+  assert.equal(world.state.meshes.has(mobId), false, "toujours rien juste avant le délai");
+
+  world.tick(1);
+  const first = world.state.meshes.get(mobId);
+  assert.ok(first, "la silhouette est appliquée après le délai");
+  assert.equal(first.attachments.length, 6, "les six nœuds du corps noir");
+
+  world.tick(MOBS.meshRetryTicks * 2 + 2);
+  assert.equal(
+    world.state.meshes.get(mobId).attachments.length,
+    6 * MOBS.meshAttempts,
+    "la silhouette est reposée jusqu'à " + MOBS.meshAttempts + " fois",
+  );
+});
+
+test("un monstre retiré avant le délai ne reçoit pas de silhouette", () => {
+  const world = startedWorld();
+  const mobId = world.context.spawnMonster(1, [5, -303, 5]);
+  /* Le mob meurt avant que la silhouette ne soit posée : aucun appel inutile. */
+  world.api.despawnMob(mobId);
+  world.tick(MOBS.meshDelayTicks + MOBS.meshRetryTicks + 2);
+  assert.equal(world.state.meshes.has(mobId), false);
+});
+
+/* ------------------------------------------------------------------ *
  * Dotation : lampe torche et armure
  * ------------------------------------------------------------------ */
 
@@ -648,22 +686,44 @@ test("l'armure est reposée quand le joueur réapparaît", () => {
   assert.equal(world.api.getItemSlot("p1", 46).name, "Military Helmet");
 });
 
-test("l'armure revient à chaque partie", () => {
+test("l'armure survit au retour au lobby et à la partie suivante", () => {
   const world = startedWorld({ ownerDbId: "db-p1" });
   world.callbacks.playerCommand("p1", "/br reset");
   world.tick(5);
+  /* Le lobby vide l'inventaire puis repose l'armure : le joueur la porte aussi
+   * en attendant la partie suivante. */
   assert.equal(
-    world.inventoryOf("p1").some((slot) => slot.index >= ARMOR_SLOT_MIN),
-    false,
-    "le lobby vide l'inventaire, armure comprise",
+    world.inventoryOf("p1").filter((slot) => slot.index >= ARMOR_SLOT_MIN).length,
+    ARMOR.length,
+    "l'armure est reposée au lobby",
   );
 
-  /* Nouvelle partie : la dotation est reposée. */
   world.movePlayer("p1", ZONES.startNormal.min.slice());
   world.tick(LOBBY.loopTicks * 3);
   world.tick(LOBBY.countdownSeconds * LOBBY.countdownTicks + LOBBY.startDelayTicks + 80);
   const armor = world.inventoryOf("p1").filter((slot) => slot.index >= ARMOR_SLOT_MIN);
-  assert.equal(armor.length, ARMOR.length, "les cinq pièces sont de retour");
+  assert.equal(armor.length, ARMOR.length, "les cinq pièces sont toujours là");
+});
+
+test("l'armure est portée dès l'arrivée, pas après", () => {
+  /* À la connexion, avant même la fin de l'introduction. */
+  const world = createWorld();
+  world.addPlayer("p1", "Alice", [0, 16, 0]);
+  world.callbacks.onPlayerJoin("p1");
+  world.tick(1);
+  assert.equal(
+    world.inventoryOf("p1").filter((slot) => slot.index >= ARMOR_SLOT_MIN).length,
+    ARMOR.length,
+    "l'armure est posée au premier tick",
+  );
+
+  /* Et à l'arrivée dans un niveau : le téléport fait recréer l'entité, donc
+   * l'armure est reposée juste après le déplacement. */
+  const game = startedWorld({ ownerDbId: "db-p1" });
+  game.api.setItemSlot("p1", 46, "Air", 0, {});
+  game.callbacks.playerCommand("p1", "/br level 2");
+  game.tick(3);
+  assert.equal(game.api.getItemSlot("p1", 46).name, "Military Helmet");
 });
 
 /* ------------------------------------------------------------------ *
