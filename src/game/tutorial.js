@@ -1,0 +1,61 @@
+/* Tutoriel : une partie sans génération, sur le pad de spawn.
+ *
+ * Le tutoriel est un mode de jeu à part entière (`GAME_MODES.tutorial`) : les
+ * statistiques sont actives, mais le niveau 0 ne génère aucun chunk. En sortir
+ * remet tout à zéro et renvoie le joueur au lobby.
+ */
+
+import { GAME_MODES } from "../data/gameModes.js";
+import { STAT_RULES, applyGameMode } from "../data/statRules.js";
+import { LEVEL_SPAWN } from "../data/levels.js";
+import { createStamina } from "../core/stamina.js";
+import { message } from "../utils/message.js";
+import { playerState, setFlag } from "./state.js";
+import { initMentalHealth, resetStamina, updateHungerDisplay } from "./stats.js";
+
+/** Démarre le tutoriel pour un joueur. */
+export function startTutorial(playerId) {
+  const state = playerState(playerId);
+  state.tutorial = true;
+  setFlag(playerId, "all", true);
+  applyGameMode(GAME_MODES.tutorial);
+  state.hunger = STAT_RULES.hungerMax;
+  resetStamina(playerId);
+  initMentalHealth(playerId);
+  api.setClientOptions(playerId, {
+    useInventory: true,
+    showProgressBar: true,
+    middleTextUpper: "",
+    middleTextLower: "",
+    cameraTint: [0, 0, 0, 0],
+    speedMultiplier: 1,
+  });
+  updateHungerDisplay(playerId);
+  api.setPosition(playerId, LEVEL_SPAWN[0]);
+}
+
+/** Termine le tutoriel : inventaire vidé, options remises à plat, retour au lobby. */
+export function endTutorial(playerId) {
+  const state = playerState(playerId);
+  state.tutorial = false;
+  setFlag(playerId, "all", false);
+  state.hunger = STAT_RULES.hungerMax;
+  state.stamina = createStamina(STAT_RULES.staminaMax);
+  api.clearInventory(playerId);
+
+  state.options.middleTextLower = "";
+  state.options.middleTextUpper = "";
+  state.options.crosshairText = "";
+  state.options.speedMultiplier = 1;
+
+  api.setClientOptions(playerId, {
+    showProgressBar: false,
+    speedMultiplier: 1,
+    cameraTint: [0, 0, 0, 0],
+    middleTextLower: "",
+    middleTextUpper: "",
+    crosshairText: "",
+  });
+  api.setPosition(playerId, [0, 0, 0]);
+  message(playerId, "Tutorial complete!", "green", 4);
+}
