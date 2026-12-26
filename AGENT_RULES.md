@@ -33,6 +33,7 @@ Ce document rassemble les préférences de travail demandées par le propriétai
 - Avant toute modification, comprendre le fonctionnement du code concerné.
 - Vérifier les dépendances et les effets secondaires potentiels.
 - Après chaque modification importante, lancer les tests appropriés.
+- Avant de toucher un rythme, une cadence ou une limite (`src/config.js`), mesurer avec `npm run bench` ; après la modification, remesurer et garder les deux valeurs (avant/après) dans la Pull Request.
 - Vérifier la syntaxe, les imports et les références.
 - Ne pas considérer une tâche comme terminée sans avoir vérifié le résultat.
 - Indiquer clairement ce qui n'a pas pu être testé.
@@ -62,6 +63,7 @@ Ce document rassemble les préférences de travail demandées par le propriétai
 - Comprendre les interactions avant de modifier les systèmes existants et privilégier les fonctions utilitaires déjà présentes.
 - Ne jamais remplacer une API indisponible par une fonction fictive.
 - En cas de doute sur une mécanique du jeu qui ne peut pas être levé par la documentation, demander au propriétaire avant de l'implémenter.
+- La marge de calcul du moteur actuel ne justifie pas d'inventer une fonction : un nouvel appel `api.*` doit exister dans le code d'origine (`legacy/`) ou dans la documentation Bloxd vérifiée. Une accélération se fait en appelant mieux ce qui existe, pas en supposant une API de plus.
 - Un callback du moteur (`tick`, `onPlayerJoin`, `onPlayerClick`, `playerCommand`…) ne lève **jamais** : le moteur n'affiche pas d'erreur utile, il cesse simplement d'appeler la suite. Tout passe par `try`/`catch` + `reportError` (voir `src/game/events.js`).
 
 ## Règles spécifiques à ce dépôt
@@ -89,6 +91,8 @@ Ce document rassemble les préférences de travail demandées par le propriétai
 - Un compteur de rythme est **par joueur** (`playerState(id).ticks`). Un compteur global rejouerait le bug de l'original, où la faim descendait deux fois plus vite à deux joueurs.
 - Les durées sont en **ticks** (20 par seconde) dans le code, et en secondes dans `src/config.js` quand c'est plus lisible (`countdownSeconds`, `loopTicks`).
 - Une nouvelle mécanique de monde (bouton, bloc de code) passe par `globalThis.Backrooms` (`src/game/publicApi.js`), pas par un export interne.
+- Une valeur qui encode une limite du moteur (copies simultanées, taille de file, plafond de monstres) vit dans `src/config.js`, avec un commentaire qui dit pourquoi elle vaut ça et comment la baisser. Aucune de ces valeurs ne doit être enfouie dans un module.
+- Le coût d'un tick se mesure (`npm run bench`, `src/utils/perf.js`), il ne s'estime pas : « ça a l'air fluide » n'est pas une vérification.
 
 ### Tests
 

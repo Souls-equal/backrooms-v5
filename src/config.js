@@ -77,32 +77,77 @@ export const SHOP = {
  * ------------------------------------------------------------------ */
 
 export const GENERATION = {
-  /** Rayon en chunks autour du joueur (grille 11 × 11). */
-  chunkRadius: 5,
+  /**
+   * Rayon en chunks autour du joueur (grille 13 × 13 = 169 chunks).
+   *
+   * Le rayon était de 5 (121 chunks) pour ne pas saturer un moteur qui
+   * n'encaissait qu'une copie à la fois ; le pipeline ci-dessous et la marge de
+   * calcul mesurée (`npm run bench`) permettent une case de plus, donc un bord
+   * du monde plus lointain.
+   */
+  chunkRadius: 6,
   /** Ticks d'attente après la lecture qui demande le chunk source. */
   loadTicks: 3,
   /** Ticks d'attente après `copyChunk` avant de poser le marqueur Bedrock. */
   copyTicks: 1,
-  /** Un scan des joueurs tous les N ticks. */
-  scanTicks: 10,
+  /** Un scan des joueurs tous les N ticks (un joueur à la fois). */
+  scanTicks: 5,
+  /**
+   * Copies simultanées.
+   *
+   * Un emplacement met `loadTicks + copyTicks` ticks à rendre un chunk (4), donc
+   * le débit du pipeline vaut `maxInFlight / 4` chunks par tick : à 12, trois
+   * chunks par tick, et un niveau de 169 chunks est copié en une soixantaine de
+   * ticks — juste avant la fin du fondu noir d'arrivée (60 ticks). Le code
+   * d'origine copiait un chunk par tick, soit 169 ticks de remplissage.
+   *
+   * C'est la seule valeur de ce fichier qui dépend d'une limite du moteur qu'on
+   * ne peut pas mesurer depuis ici (le coût d'un `copyChunk` côté serveur) :
+   * elle est volontairement réglable à un seul endroit. Si un monde se met à
+   * saccader à l'arrivée dans un niveau, c'est ici qu'on redescend.
+   */
+  maxInFlight: 12,
   /** Plafond de la file de chunks à copier. */
-  queueLimit: 200,
+  queueLimit: 300,
   /** Nombre de chunks mémorisés pour les contraintes de faces (éviction FIFO). */
-  placedMemory: 300,
+  placedMemory: 400,
   /** Bloc qui sert de marqueur « chunk déjà placé ». */
   markerBlock: "Bedrock",
 };
 
-/** Monstres : un toutes les N ticks par joueur, et jamais plus de N en même temps. */
+/**
+ * Monstres : un toutes les N ticks par joueur, et jamais plus de N en même temps.
+ *
+ * Le rythme d'origine (une boucle de 12 s, quatre échantillons avant un spawn)
+ * laissait 48 s entre deux monstres par joueur : le monde paraissait vide. Une
+ * boucle de 8 s et trois échantillons donnent un monstre toutes les 24 s, ce que
+ * le moteur encaisse sans effort aujourd'hui.
+ */
 export const MOBS = {
-  /** Période de la boucle de spawn, en ticks (12 s). */
-  loopTicks: 240,
+  /** Période de la boucle de spawn, en ticks (8 s). */
+  loopTicks: 160,
   /** Échantillons de position avant de faire apparaître un monstre. */
-  samplesBeforeSpawn: 4,
+  samplesBeforeSpawn: 3,
   /** Au-delà, on vide la carte des monstres. */
-  maxAlive: 10,
+  maxAlive: 14,
   /** Type de mob utilisé comme base pour les silhouettes. */
   baseType: "Draugr Huntress",
+  /** Part de « smilers » (tête jaune seule) parmi les apparitions. */
+  smilerChance: 0.35,
+  /**
+   * Réglages du type de mob, appliqués une fois au premier niveau.
+   *
+   * Sans eux, le monstre garde les valeurs par défaut du moteur : il peut
+   * ignorer un joueur à dix blocs ou le suivre à travers tout le niveau. Les
+   * rayons sont explicites pour que la traque reste lisible et survivable — les
+   * dégâts, eux, restent ceux du moteur (`attackDamage` n'est pas touché).
+   */
+  settings: {
+    chaseRadius: 64,
+    territoryRadius: 64,
+    hostilityRadius: 24,
+    stoppingRadius: 1.2,
+  },
 };
 
 /* ------------------------------------------------------------------ *

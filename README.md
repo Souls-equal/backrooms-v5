@@ -12,10 +12,10 @@ Le code d'origine était un seul World Code de 2 489 lignes, sans build, sans te
 
 | | Avant (`legacy/oldCode.js`) | Maintenant |
 | --- | --- | --- |
-| Code de jeu | 1 fichier, 2 489 lignes | 39 modules, 4 387 lignes dans `src/` |
-| Collé dans Bloxd | le fichier source entier | `world-code/worldCode.js`, 70 426 caractères (13,8 % de la limite de 512 000) |
+| Code de jeu | 1 fichier, 2 489 lignes | 41 modules, 4 610 lignes dans `src/` |
+| Collé dans Bloxd | le fichier source entier | `world-code/worldCode.js`, 71 987 caractères (14,1 % de la limite de 512 000) |
 | Ordonnancement | objet global `S` du Code Loader, `eval()` pour remettre les états | `src/utils/scheduler.js`, aucun `eval` |
-| Tests | aucun | 97 tests `node:test` sur le bundle réel, en moins de 2 s |
+| Tests | aucun | 103 tests `node:test` sur le bundle réel, en moins de 3 s |
 | Vérification avant livraison | à l'œil, en jeu | `npm run check` + `npm test` + workflow GitHub |
 
 Le bundle reste lisible : esbuild compacte la syntaxe et les espaces, mais **pas** les noms (`minifyIdentifiers: false`), pour qu'un `F12` dans Bloxd montre encore `generationStep` et `LOOT_BLOCKS` plutôt que des `a`, `b`, `c`. C'est le compromis des autres dépôts du même propriétaire.
@@ -103,6 +103,19 @@ Pour descendre d'un niveau, le joueur tient une **`Maple Ladder`** (« Exit Ladd
 
 Les tables de butin, les recettes de craft, les noms affichés et les descriptions sont dans `src/data/` (`lootTables.js`, `items.js`, `recipes.js`). Les objets sont des objets Bloxd renommés (`White Carpet` → « Bandage »), avec une description anglaise : c'est le seul texte que le joueur lit dans son inventaire.
 
+## Les monstres
+
+Deux formes, tirées au sort à chaque apparition (`MOBS.smilerChance`, 35 % de smilers) :
+
+| Forme | Apparence | Comportement |
+| --- | --- | --- |
+| Silhouette noire | un `Draugr Huntress` rendu invisible et habillé de six blocs noirs | traque le joueur dans un rayon de 64 blocs, s'arrête à 1,2 bloc |
+| Smiler | tête jaune seule (`patterned_glass_yellow`), corps invisible | idem |
+
+Un monstre n'apparaît pas n'importe où : toutes les 8 s, le jeu mémorise la position de chaque joueur, et au troisième échantillon il en fait surgir un **là où le joueur était 24 s plus tôt** — sur ses traces, donc, jamais dans son dos sans prévenir. Le plafond est de 14 monstres vivants ; au-delà, le plus ancien s'efface pour laisser la place au nouveau.
+
+Les dégâts infligés restent ceux du moteur : le code ne règle que les rayons (`MOBS.settings`). Un monde trop dur ou trop mou se règle donc dans `src/config.js`, sans toucher à la logique.
+
 ## Le vendeur et le vol
 
 Le vendeur ne vend rien : il **rachète** ce que le joueur tient en main, au slot.
@@ -125,7 +138,7 @@ Réservées à `OWNER_DB_ID` ; un autre joueur reçoit un refus explicite.
 
 | Commande | Effet |
 | --- | --- |
-| `/br status` | niveau, file de génération, morceaux posés, timers |
+| `/br status` | niveau, file de génération (dont copies en vol), morceaux posés, timers, coût d'un tick, rayon |
 | `/br level <0-5>` | saute à un niveau (0 = tutoriel) |
 | `/br reload` | reconstruit le niveau courant |
 | `/br reset` | retour au lobby |
@@ -159,7 +172,8 @@ npm install
 npm run build     # écrit world-code/worldCode.js
 npm run watch     # reconstruit à chaque sauvegarde dans src/
 npm run check     # build à jour + syntaxe de chaque fichier source et du bundle
-npm test          # 97 tests node:test sur le bundle réel
+npm run bench     # coût d'un tick et temps de remplissage d'un niveau
+npm test          # 103 tests node:test sur le bundle réel
 ```
 
 - **Ne modifie jamais `world-code/worldCode.js` à la main** : il est généré. Modifie `src/`, puis `npm run build`.
@@ -174,9 +188,41 @@ npm test          # 97 tests node:test sur le bundle réel
 | `tests/scheduler.test.js` (9) | ordonnanceur : délais, ticks, annulation, coroutines |
 | `tests/core.test.js` (22) | endurance, santé mentale, butin, boutique, WFC, caméra — modules purs |
 | `tests/data.test.js` (11) | intégrité des tables : modèles, butin, recettes, prix, zones, modes |
-| `tests/world.test.js` (14) | bundle réel : arrivée, intro, lobby, compte à rebours, lancement, génération, mort, retour au lobby |
-| `tests/gameplay.test.js` (34) | faim, endurance, soins, caisses, boutique et vol, santé mentale, ascenseur, sortie de niveau, commandes, API publique |
+| `tests/world.test.js` (18) | bundle réel : arrivée, intro, lobby, compte à rebours, lancement, génération (pipeline, marqueurs), monstres, mort, retour au lobby |
+| `tests/gameplay.test.js` (36) | faim, endurance, soins, caisses, boutique et vol, santé mentale, ascenseur, sortie de niveau, commandes, API publique |
 | `tests/bundle.test.js` (7) | contraintes du fichier livré : taille, pas d'`import`/`await`/`eval`, callbacks présents, pas d'emoji |
+
+## Ce que le moteur d'aujourd'hui permet
+
+Le code d'origine était réglé pour un Bloxd qui n'avait presque pas de marge : un chunk copié par tick, une santé mentale calculée un tick sur cinq, des monstres toutes les 12 s et plafonnés à 10. Ces limites n'ont plus lieu d'être, alors elles ont été mesurées puis relevées — pas au hasard.
+
+```bash
+npm run bench
+```
+
+```
+joueurs | µs/tick | ticks/s | marge  | remplissage | chunks | monstres
+--------|---------|---------|--------|-------------|--------|---------
+      1 |    62.6 |   15982 |   ×799 |    57 ticks |    169 |        4
+      2 |    69.6 |   14376 |   ×719 |    57 ticks |    169 |        8
+      4 |   101.0 |    9899 |   ×495 |    57 ticks |    169 |       14
+```
+
+Un tick du World Code coûte **moins de 0,15 ms** pour 50 ms de budget (20 ticks/s) : la marge est de plusieurs centaines de fois. Les chiffres exacts bougent d'une machine à l'autre et d'un lancement à l'autre — c'est l'ordre de grandeur qui compte, et la commande pour le revérifier. La mesure porte sur ce qui nous appartient — le faux `api` ne simule pas le coût serveur d'un `copyChunk`. C'est pour ça que la seule valeur qui dépend vraiment du moteur, le nombre de copies simultanées, reste réglable en un endroit (`GENERATION.maxInFlight`, dans [`src/config.js`](src/config.js)) et commentée comme telle.
+
+| Ce qui était bridé | Avant | Maintenant | Effet en jeu |
+| --- | --- | --- | --- |
+| Copies de chunks | 1 à la fois, 121 chunks (rayon 5) | pipeline de 12 copies, 169 chunks (rayon 6) | le niveau est copié en **57 ticks au lieu de 169**, donc **avant la fin du fondu noir** de 60 ticks : on n'arrive plus dans un monde qui se construit sous les pieds, et le bord du monde est plus loin |
+| Santé mentale | calculée un tick sur cinq (0,1 par appel) | calculée à chaque tick (0,02 par tick) | même rythme de jeu, mais l'affichage et les paliers tombent au bon moment |
+| Endurance et faim | texte toutes les 2 ticks, barre toutes les 10 | texte à chaque tick, barre toutes les 5 | les compteurs ne sautent plus |
+| Monstres | 1 toutes les 48 s par joueur, plafond 10, une seule forme | 1 toutes les 24 s, plafond 14, deux formes | le monde est habité ; le « smiler » (tête jaune, corps invisible) existait déjà dans le code sans être utilisé |
+| Rayons de traque | valeurs par défaut du moteur | explicites (`chaseRadius` 64, `hostilityRadius` 24, `stoppingRadius` 1,2) | le monstre ne vous ignore plus à dix blocs ni ne vous suit à travers tout le niveau |
+| Plafond de monstres atteint | toute la carte vidée d'un coup | le plus ancien s'efface | plus de disparition en masse sous les yeux des joueurs |
+| Diagnostic de performance | aucun | `npm run bench` et une ligne de `/br status` | on sait ce que coûte un tick, en test comme en jeu |
+
+Deux ajouts d'interface vont avec : la ligne du haut affiche le **code de l'ascenseur** une fois le générateur réparé (il n'était donné qu'une fois, dans un chat qui défile), et `/br status` affiche le **coût d'un tick**, le pire tick et le rayon de génération.
+
+Rien de tout cela ne touche à l'équilibrage des prix, des soins ou des niveaux : les valeurs de jeu sont celles de l'original, seules les limites techniques ont bougé. `npm run bench` reste la référence pour savoir si elles peuvent bouger encore.
 
 ## Ce qui a été corrigé en passant
 
@@ -201,4 +247,5 @@ Le portage n'est pas une traduction ligne à ligne : chaque bug trouvé en lisan
 - **Un vendeur par boutique** : au-delà de deux vendeurs vivants dans la zone, il n'en apparaît plus (`SHOP.maxSellers`).
 - **La santé mentale ne remonte que par les objets** : pas de régénération passive, comme dans l'original.
 - **Pas de sauvegarde de niveau** : quitter le monde pendant une partie ne reprend rien ; l'or, lui, est en base.
+- **Le débit des copies n'est pas mesuré** : `npm run bench` mesure le World Code, pas le coût serveur d'un `copyChunk`. Si un monde saccade à l'arrivée dans un niveau, la première chose à baisser est `GENERATION.maxInFlight` (12) dans `src/config.js`.
 - **L'API testée est celle du harness** : les signatures suivent la documentation Bloxd, mais seuls les tests et le jeu réel peuvent le confirmer. Un doute sur une signature se règle dans la doc, jamais en supposant.

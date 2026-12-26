@@ -8,7 +8,8 @@
     "build": "node tools/build-world-code.mjs",
     "watch": "node tools/build-world-code.mjs --watch",
     "check": "node tools/build-world-code.mjs --check && for f in $(find src -name '*.js'); do node --check \"$f\" || exit 1; done && node --check world-code/worldCode.js",
-    "test": "node --test"
+    "test": "node --test",
+    "bench": "node tools/bench-tick.mjs"
   },
   "devDependencies": {
     "esbuild": "^0.24.2"

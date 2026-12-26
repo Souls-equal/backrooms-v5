@@ -547,6 +547,40 @@ test("l'échelle de sortie explique où aller, et marche sur le bon bloc", () =>
   assert.equal(world.context.Backrooms.level(), 2, "le bon bloc descend d'un niveau");
 });
 
+test("le code de l'ascenseur reste affiché après la réparation", () => {
+  const world = startedWorld();
+  assert.ok(!world.option("p1", "middleTextUpper"), "rien avant la réparation");
+
+  world.callbacks.onPlayerClick("p1", false, 10, -300, 10, "Empty Spawner Block", null);
+  world.finishQTE("p1", true);
+  world.tick(2);
+
+  assert.match(world.textFor("p1"), /Elevator's password is: \d{4}/, "le code est annoncé");
+  const shown = world.option("p1", "middleTextUpper");
+  assert.ok(Array.isArray(shown), "le rappel est écrit dans la ligne du haut");
+  assert.match(shown[0].str, /^Elevator code \d{4}$/);
+
+  /* Le niveau suivant repart sans code : le rappel disparaît avec lui. */
+  world.callbacks.onPlayerClick("p1", false, 10, -300, 10, "Potato Block", null);
+  world.setHeld("p1", { name: "Maple Ladder" });
+  world.callbacks.onPlayerClick("p1", false, 10, -300, 10, "Potato Block", null);
+  world.tick(40);
+  assert.equal(world.context.Backrooms.level(), 2);
+  assert.equal(world.option("p1", "middleTextUpper"), "");
+});
+
+test("le statut donne le coût d'un tick et les copies en vol", () => {
+  const world = startedWorld({ ownerDbId: "db-p1" });
+  world.tick(120);
+  world.callbacks.playerCommand("p1", "/br status");
+  const text = world.textFor("p1");
+  assert.match(text, /in flight/, "les copies en vol sont affichées");
+  /* L'horloge du harness ne bouge pas : la mesure vaut zéro, mais la ligne
+   * existe et reste au bon format. */
+  assert.match(text, /tick \d+\.\d\d ms \(worst \d+\.\d\d ms\)/);
+  assert.match(text, /radius \d+/);
+});
+
 /* ------------------------------------------------------------------ *
  * Statistiques d'inventaire
  * ------------------------------------------------------------------ */

@@ -6,14 +6,22 @@
  * tick suivant, et les nœuds de mesh encore un peu plus tard.
  *
  * Le spawn suit les traces des joueurs : toutes les `MOBS.loopTicks`, on
- * mémorise la position de chacun ; au quatrième échantillon, un monstre
- * apparaît là où le joueur était quatre échantillons plus tôt. Au-delà de
- * `MOBS.maxAlive` monstres en vie, la carte est vidée.
+ * mémorise la position de chacun ; au troisième échantillon, un monstre
+ * apparaît là où le joueur était trois échantillons plus tôt. Au plafond de
+ * `MOBS.maxAlive` monstres, le plus ancien s'efface pour laisser la place.
+ *
+ * Le code d'origine ne faisait apparaître que la silhouette noire, alors que le
+ * masque du « smiler » (tête jaune, corps invisible) était déjà écrit. Les deux
+ * formes se partagent maintenant les apparitions (`MOBS.smilerChance`), et les
+ * rayons de traque du type sont posés une fois pour toutes
+ * (`MOBS.settings`) : sans eux, le monstre gardait les valeurs par défaut du
+ * moteur.
  */
 
 import { MOBS } from "../config.js";
 import { everyTicks, afterTicks } from "../utils/scheduler.js";
 import { getOnlinePlayers, isNearInterrupt, reportError } from "../utils/safe.js";
+import { setMobDefaults } from "../utils/entities.js";
 import { playerState } from "./state.js";
 import { session } from "./session.js";
 
@@ -65,6 +73,11 @@ export function spawnMonster(monsterType, position) {
   return mobId;
 }
 
+/** Forme tirée au sort pour une apparition : 1 = smiler, 2 = silhouette noire. */
+function rollMonsterType() {
+  return Math.random() < MOBS.smilerChance ? 1 : 2;
+}
+
 /** Vide la carte des monstres et les échantillons en attente. */
 export function resetMobs() {
   const mobs = api.getMobIds();
@@ -82,14 +95,17 @@ export function startSpawningLoop() {
   if (session.spawningStarted) return;
   session.spawningStarted = true;
 
+  /* Les rayons de traque sont posés une fois, avant le premier spawn : les
+   * monstres déjà en vie gardent les réglages qu'ils avaient. */
+  try {
+    setMobDefaults(MOBS.baseType, MOBS.settings);
+  } catch (error) {
+    reportError("réglages des monstres", error);
+  }
+
   everyTicks(() => {
     if (session.paused || session.level === 0) return;
     if (isNearInterrupt()) return;
-
-    if (api.getMobIds().length >= MOBS.maxAlive) {
-      resetMobs();
-      return;
-    }
 
     const ids = getOnlinePlayers();
     for (let i = 0; i < ids.length; i++) {
@@ -101,7 +117,14 @@ export function startSpawningLoop() {
       if (state.mobSamples.length >= MOBS.samplesBeforeSpawn) {
         const spawnAt = state.mobSamples[0];
         state.mobSamples = [];
-        spawnMonster(2, spawnAt);
+        /* Au plafond, c'est le plus ancien qui s'efface, juste avant que le
+         * nouveau n'apparaisse : vider la carte d'un coup (comportement
+         * d'origine) faisait disparaître les monstres sous les yeux des
+         * joueurs. Le plafond est vérifié au moment du spawn, pas en début de
+         * boucle : sinon un passage à deux joueurs pouvait le dépasser. */
+        const alive = api.getMobIds();
+        if (alive.length >= MOBS.maxAlive) api.despawnMob(alive[0]);
+        spawnMonster(rollMonsterType(), spawnAt);
       }
     }
   }, MOBS.loopTicks);

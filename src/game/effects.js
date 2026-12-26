@@ -1,13 +1,15 @@
 /* Coroutine d'effets : un tour par tick, un joueur après l'autre.
  *
  * C'est la boucle qui fait vivre le jeu côté joueur : endurance et faim,
- * caméra, santé mentale (un tick sur cinq), trousse de soin (un tick sur trois),
+ * caméra, santé mentale (à chaque tick), trousse de soin (un tick sur deux),
  * puis **un seul** `setClientOptions` par joueur et par tick avec tout ce qui a
  * changé.
  *
- * Le rythme est celui du code d'origine (`_loopCounter` global, incrémenté une
- * fois par tour) ; c'est la consommation par joueur qui a été corrigée dans
- * `stats.js`.
+ * Le code d'origine ralentissait ces calculs (un tick sur cinq pour la santé
+ * mentale, un sur trois pour les soins) pour économiser un moteur qui n'avait
+ * pas de marge. La marge existe aujourd'hui : la santé mentale s'avance à
+ * chaque tick — avec une décroissance par tick divisée d'autant, donc le même
+ * rythme de jeu — et le compteur de tours ne sert plus qu'aux soins.
  */
 
 import { runCoroutine, sleep } from "../utils/scheduler.js";
@@ -16,10 +18,10 @@ import { playerState } from "./state.js";
 import { session } from "./session.js";
 import { mentalHealthTick, tickStat, updateMedkits } from "./stats.js";
 import { updateCameraEffects } from "./camera.js";
+import { updateObjectiveText } from "./hud.js";
 
-/** Un tour sur cinq pour la santé mentale, un sur trois pour les soins. */
-const MENTAL_EVERY = 5;
-const MEDKIT_EVERY = 3;
+/** Santé mentale : à chaque tick. Trousse de soin : un tick sur deux. */
+const MEDKIT_EVERY = 2;
 
 /** Compteur de tours de la boucle (rythme des effets lents). */
 let loopCounter = 0;
@@ -70,12 +72,16 @@ export function* effectsCoroutine() {
         continue;
       }
 
-      if (loopCounter % MENTAL_EVERY === 0) {
-        try {
-          mentalHealthTick(playerId, options);
-        } catch (error) {
-          reportError("santé mentale", error);
-        }
+      try {
+        updateObjectiveText(options);
+      } catch (error) {
+        reportError("interface", error);
+      }
+
+      try {
+        mentalHealthTick(playerId, options);
+      } catch (error) {
+        reportError("santé mentale", error);
       }
 
       if (loopCounter % MEDKIT_EVERY === 0) {

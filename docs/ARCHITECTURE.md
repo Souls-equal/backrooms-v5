@@ -22,13 +22,15 @@ Les flèches ne remontent jamais : `core` ne connaît ni `game` ni `api`, `data`
 | `src/config.js` | positions, zones, rythmes, limites | constantes lues par tout le monde |
 | `src/utils/scheduler.js` | minuteries et coroutines en ticks | `step`, `afterTicks`, `everyTicks`, `runCoroutine`, `sleep`, `until` |
 | `src/utils/safe.js` | lecture des joueurs, interruptions, journal d'erreurs | `getOnlinePlayers`, `isNearInterrupt`, `reportError`, `isOwner` |
+| `src/utils/perf.js` | coût d'un tick, moyenne glissante | `beginTick`, `endTick`, `tickCostMs` |
 | `src/game/session.js` | état du monde (niveau, mode, pause, mot de passe) | `session`, `resetSession`, `rollPassword` |
 | `src/game/state.js` | état par joueur, un objet par identifiant | `playerState`, `forgetPlayer`, `setFlag`, `allDead` |
 | `src/game/intro.js` | coroutine d'arrivée (textes, items, statistiques) | `introduction` |
 | `src/game/lobby.js` | boucle du lobby, compte à rebours, boutique, `startGame`, `resetGame`, tutoriel | `startLobbySystem`, `lobbyTick` |
 | `src/game/generation.js` | file de copies de chunks, marqueurs Bedrock | `tick`, `startLevel`, `reloadLevel`, `resetGeneration`, `generationStatus` |
-| `src/game/mobs.js` | apparition périodique des silhouettes | `startSpawningLoop`, `resetMobs` |
-| `src/game/effects.js` | coroutine unique : stats, caméra, santé mentale, soins, `setClientOptions` | `effectsCoroutine` |
+| `src/game/mobs.js` | apparition périodique des silhouettes et des smilers | `startSpawningLoop`, `spawnMonster`, `resetMobs` |
+| `src/game/hud.js` | ligne d'interface permanente (code de l'ascenseur) | `updateObjectiveText` |
+| `src/game/effects.js` | coroutine unique : stats, caméra, interface, santé mentale, soins, `setClientOptions` | `effectsCoroutine` |
 | `src/game/loot.js` | clics sur blocs, QTE, butin, portes, générateur, sortie de niveau | `onPlayerClick`, `onPlayerFinishQTE` |
 | `src/game/inventory.js` | slots verrouillés, objets qui bougent, objets ramassés | `onPlayerMoveInvenItem`, `onPlayerDropItem`, `onPlayerPickedUpItem` |
 | `src/game/shop.js` | or, achat au clic, vol puni | `boughtShopHeld`, `getGold`, `setGold` |
@@ -52,12 +54,14 @@ Les autres boucles ne sont pas dans `tick` : ce sont des rappels ou des coroutin
 | --- | --- | --- | --- |
 | Lobby | `everyTicks(lobbyTick, LOBBY.loopTicks)` | 10 ticks | premier joueur |
 | Compte à rebours | `everyTicks(…, LOBBY.countdownTicks)` | 20 ticks | un joueur sur un pad |
-| Monstres | `everyTicks(…, MOBS.loopTicks)` | 240 ticks | `startLevel` |
-| Effets (stats, caméra, santé mentale) | coroutine infinie | 1 tick | 40 ticks après le premier `onPlayerJoin` |
+| Monstres | `everyTicks(…, MOBS.loopTicks)` | 160 ticks | `startLevel` |
+| Effets (stats, caméra, interface, santé mentale) | coroutine infinie | 1 tick | 40 ticks après le premier `onPlayerJoin` |
 | Intro | coroutine par joueur | ~160 ticks | `onPlayerJoin` |
 | Génération | dans `tick` | 1 tick | toujours (sort si `session.paused` ou niveau 0) |
 
-**Un seul `setClientOptions` par joueur et par tick.** Les modules écrivent dans `playerState(id).options` (`speedMultiplier`, `crosshairText`, `middleTextLower`, `cameraTint`, `cameraRoll`…) et la coroutine d'effets envoie l'objet entier à la fin du tour. Aucun module n'appelle `setClientOptions` directement : c'est ce qui évite que deux envois s'écrasent.
+**Un seul `setClientOptions` par joueur et par tick.** La santé mentale est calculée à chaque tick, la trousse de soin vérifiée un tick sur deux, la barre de faim rafraîchie un tick sur cinq et l'endurance affichée à chaque tick : ces cadences étaient plus lentes dans l'original (un tick sur cinq pour la santé mentale, un sur trois pour les soins, un sur dix pour la barre) parce que le moteur n'avait pas de marge. Voir la mesure dans `npm run bench` et la section du README.
+
+ Les modules écrivent dans `playerState(id).options` (`speedMultiplier`, `crosshairText`, `middleTextLower`, `cameraTint`, `cameraRoll`…) et la coroutine d'effets envoie l'objet entier à la fin du tour. Aucun module n'appelle `setClientOptions` directement : c'est ce qui évite que deux envois s'écrasent.
 
 Au lobby, `middleTextUpper`/`middleTextLower` sont laissés au lobby : les statistiques ne doivent pas effacer le compte à rebours.
 
@@ -78,7 +82,7 @@ Au lobby, `middleTextUpper`/`middleTextLower` sont laissés au lobby : les stati
 | `onRespawnRequest` | `death.js`, puis retour au lobby si tout le monde est mort |
 | `playerCommand` | `commands.js` (`/br …`) |
 
-## Génération : trois états, un chunk à la fois
+## Génération : un pipeline de copies
 
 Un chunk demandé n'est pas copié tout de suite : le moteur doit d'abord **envoyer** le chunk source, et un `getBlock` sur une zone non chargée est exactement ce qui le lui demande.
 
@@ -89,20 +93,32 @@ Un chunk demandé n'est pas copié tout de suite : le moteur doit d'abord **envo
                         copyChunk(src, dst)        état « copying », tick = genTick
                               │  (GENERATION.copyTicks = 1)
                               ▼
-                   setBlock(marker, "Bedrock")     file suivante
+                   setBlock(marker, "Bedrock")     l'emplacement est libre
 ```
+
+Un emplacement met donc **4 ticks** à rendre un chunk, et `GENERATION.maxInFlight` emplacements tournent en parallèle : le débit vaut `maxInFlight / 4` chunks par tick. À 12, c'est trois chunks par tick, et une grille de 169 chunks est copiée en **57 ticks** — avant la fin du fondu noir d'arrivée (60 ticks). Le code d'origine menait un seul chunk à la fois, soit 169 ticks de remplissage pendant lesquels le joueur voyait le monde se construire.
 
 - Le **marqueur** est posé au coin du chunk destination (`cx * 32, destCY * 32, cz * 32`). `isChunkPlaced` lit ce bloc : Bedrock → le chunk est déjà là, même après un redémarrage du monde. C'est le seul bloc que le jeu écrit pour se souvenir de quelque chose.
 - La file est plafonnée (`GENERATION.queueLimit`) et un cache court (`recentlyQueued`) empêche de remettre deux fois le même chunk en attente.
-- Le scan des joueurs tourne autour d'**un** joueur par cycle (`playerIndex`), rayon `GENERATION.chunkRadius` : à quatre joueurs, la charge reste celle d'un seul scan.
+- Le scan des joueurs tourne autour d'**un** joueur par cycle (`playerIndex`, tous les `GENERATION.scanTicks`), rayon `GENERATION.chunkRadius` : à quatre joueurs, le coût d'un tick reste celui d'un seul scan, même si les copies, elles, sont partagées.
 - `session.paused` (retour au lobby) et `session.level === 0` (tutoriel) court-circuitent tout : rien n'est copié hors partie.
 - `isNearInterrupt()` sort des boucles longues si le moteur signale une interruption (départ de joueur, fin de monde), pour ne pas travailler sur un état en train de disparaître.
+
+`GENERATION.maxInFlight` est la seule valeur du fichier de configuration qui encode une limite du moteur qu'on ne peut pas mesurer d'ici (le coût serveur d'un `copyChunk`) : elle est réglable à un seul endroit, et `npm run bench` donne le débit attendu avant de la changer.
 
 ### Le choix du modèle
 
 `src/core/wfc.js` : tirage au poids parmi les modèles du niveau, filtré par les contraintes de faces (`faces`) par rapport aux chunks déjà posés à gauche et au nord. Si aucun modèle ne satisfait les contraintes, `LEVEL_FALLBACK[level]` est utilisé — jamais un modèle d'un autre niveau.
 
 `tests/data.test.js` vérifie cette règle de l'extérieur : niveaux 1 et 2 → modèles propres, niveaux 3 à 5 → secours.
+
+## Monstres
+
+Un monstre est une `Draugr Huntress` rendue quasi invisible (`setPlayerOpacity` à 0,001) et habillée de blocs noirs, ou un **smiler** : une tête jaune seule, sans corps. Les deux formes existaient dans l'original, seule la silhouette noire était utilisée ; `MOBS.smilerChance` les partage maintenant.
+
+Les rayons de traque du type sont posés une fois, au premier niveau (`MOBS.settings` → `setMobDefaults`) : sans eux, le mob garde les valeurs par défaut du moteur. Les dégâts, eux, ne sont pas fixés par le code.
+
+Le spawn suit les traces : toutes les `MOBS.loopTicks` (8 s), la position de chaque joueur est mémorisée ; au troisième échantillon, un monstre apparaît là où le joueur était trois échantillons plus tôt. Au plafond (`MOBS.maxAlive`), c'est **le plus ancien** qui s'efface, juste avant que le nouveau n'apparaisse — vider la carte d'un coup, comme avant, faisait disparaître les monstres sous les yeux des joueurs.
 
 ## État : deux objets, aucune copie
 
@@ -155,6 +171,8 @@ Pourquoi `iife` et pas un module : Bloxd exécute le World Code comme un script 
 
 Conséquence : un test qui passe dit quelque chose du **fichier livré**, pas d'une version arrangée du jeu.
 
+`tools/bench-tick.mjs` (`npm run bench`) utilise le même harness pour mesurer, pas pour vérifier : coût d'un tick à 1, 2 et 4 joueurs, ticks par seconde, marge par rapport aux 50 ms d'un tick Bloxd, et ticks nécessaires au remplissage d'un niveau. C'est le point de départ obligatoire avant de toucher un rythme ou une limite de `src/config.js`.
+
 ## Limites vérifiées de l'API
 
 - `api.getBlock` sur une zone non chargée renvoie `null` ; la valeur arrive un ou deux ticks plus tard. Toute lecture doit être datée (c'est le rôle de `GENERATION.loadTicks`).
@@ -163,3 +181,5 @@ Conséquence : un test qui passe dit quelque chose du **fichier livré**, pas d'
 - `api.copyChunk` copie 32 768 blocs en un appel ; c'est l'opération la moins chère du moteur, et toute la génération repose dessus.
 - Les callbacks du moteur ne signalent pas leurs erreurs : tout doit être attrapé dans le World Code.
 - `api.getPlayerDbId` donne un identifiant permanent (utilisé pour `OWNER_DB_ID` et le propriétaire du coffre) ; un pseudo, non.
+- Le coût serveur d'un `copyChunk` n'est pas mesurable depuis le World Code : le bench mesure notre code, pas le moteur. C'est pourquoi le nombre de copies simultanées (`GENERATION.maxInFlight`) reste une valeur prudente et réglable, plutôt qu'une valeur « optimale » calculée.
+- `api.now()` sert d'horloge pour les durées longues (soins) et pour la mesure du tick (`utils/perf.js`) ; sa résolution n'est pas garantie, d'où la moyenne glissante sur 100 ticks plutôt qu'une mesure par tick.

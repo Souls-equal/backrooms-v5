@@ -11,6 +11,7 @@
 import { afterTicks, runCoroutine, step } from "../utils/scheduler.js";
 import { createStamina } from "../core/stamina.js";
 import { getOnlinePlayers, reportError } from "../utils/safe.js";
+import { beginTick, endTick } from "../utils/perf.js";
 import { STAT_RULES } from "../data/statRules.js";
 import { playerState, forgetPlayer, allDead, markDead, setFlag } from "./state.js";
 import { rollPassword, session } from "./session.js";
@@ -43,14 +44,22 @@ function preparePlayer(playerId) {
   initMentalHealth(playerId);
 }
 
-/** Callback `tick` : ordonnanceur, puis génération. */
+/**
+ * Callback `tick` : ordonnanceur, puis génération.
+ *
+ * Le temps passé est mesuré (moyenne glissante, voir `utils/perf.js`) : c'est la
+ * seule façon de savoir ce que le monde coûte vraiment, maintenant que le
+ * moteur en encaisse beaucoup plus qu'avant.
+ */
 export function tick() {
+  const startedAt = beginTick();
   try {
     step();
   } catch (error) {
     reportError("ordonnanceur", error);
   }
   generationTick();
+  endTick(startedAt);
 }
 
 /** Callback `onPlayerJoin`. */
