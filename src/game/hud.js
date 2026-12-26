@@ -12,6 +12,7 @@
  */
 
 import { session } from "./session.js";
+import { playerState } from "./state.js";
 
 /** Style du rappel : le beige de l'interface, sans clignotement. */
 const OBJECTIVE_STYLE = { color: "#d4cfa5" };
@@ -19,10 +20,19 @@ const OBJECTIVE_STYLE = { color: "#d4cfa5" };
 /**
  * Écrit (ou efface) le rappel du code de l'ascenseur pour ce joueur.
  *
+ * Le test porte sur le **joueur** (`inLevel`), pas sur la session : un joueur au
+ * lobby ou au tutoriel n'est pas dans le niveau, même quand `session.level` en
+ * décrit encore un — c'est le cas d'un tutoriel lancé depuis un bloc de code,
+ * qui ne remet pas la session à zéro. Sans ça, le code du niveau interrompu
+ * restait affiché au-dessus de l'écran du lobby.
+ *
  * @param {object} options cache d'options client du joueur
+ * @param {string} playerId joueur concerné
  */
-export function updateObjectiveText(options) {
-  const showCode = session.level !== 0 && session.generatorRepaired && session.password;
+export function updateObjectiveText(options, playerId) {
+  const state = playerState(playerId);
+  const showCode =
+    state.inLevel && !state.tutorial && session.generatorRepaired && session.password;
   if (showCode) {
     options.middleTextUpper = [{ str: "Elevator code " + session.password, style: OBJECTIVE_STYLE }];
     return;

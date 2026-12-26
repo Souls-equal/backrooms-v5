@@ -30,7 +30,7 @@ Les flèches ne remontent jamais : `core` ne connaît ni `game` ni `api`, `data`
 | `src/game/lobby.js` | boucle du lobby, compte à rebours, boutique, `startGame`, `resetGame`, tutoriel | `startLobbySystem`, `lobbyTick` |
 | `src/game/generation.js` | file de copies de chunks, marqueurs Bedrock | `tick`, `startLevel`, `reloadLevel`, `resetGeneration`, `generationStatus` |
 | `src/game/mobs.js` | apparition périodique des silhouettes et des smilers | `startSpawningLoop`, `spawnMonster`, `resetMobs` |
-| `src/game/hud.js` | ligne d'interface permanente (code de l'ascenseur) | `updateObjectiveText` |
+| `src/game/hud.js` | ligne d'interface permanente (code de l'ascenseur), réservée aux joueurs dans le niveau | `updateObjectiveText(options, playerId)` |
 | `src/game/effects.js` | coroutine unique : stats, caméra, interface, santé mentale, soins, `setClientOptions` | `effectsCoroutine` |
 | `src/game/loot.js` | clics sur blocs, QTE, butin, portes, générateur, sortie de niveau | `onPlayerClick`, `onPlayerFinishQTE` |
 | `src/game/inventory.js` | slots verrouillés, armure protégée, objets qui bougent, sacs | `onPlayerMoveInvenItem`, `onPlayerDropItem`, `onPlayerPickedUpItem`, `isArmorSlot` |
@@ -65,7 +65,7 @@ Les autres boucles ne sont pas dans `tick` : ce sont des rappels ou des coroutin
 
  Les modules écrivent dans `playerState(id).options` (`speedMultiplier`, `crosshairText`, `middleTextLower`, `cameraTint`, `cameraRoll`…) et la coroutine d'effets envoie l'objet entier à la fin du tour. Aucun module n'appelle `setClientOptions` directement : c'est ce qui évite que deux envois s'écrasent.
 
-Au lobby, `middleTextUpper`/`middleTextLower` sont laissés au lobby : les statistiques ne doivent pas effacer le compte à rebours.
+Au lobby, `middleTextUpper`/`middleTextLower` sont laissés au lobby : les statistiques ne doivent pas effacer le compte à rebours. La règle est **par joueur**, pas par session : un joueur hors du niveau (`inLevel` faux — lobby, tutoriel, sortie de tutoriel) ne reçoit jamais ces deux clés de la coroutine d'effets, même si `session.level` décrit encore le niveau interrompu. C'est ce qui repeignait le HUD du niveau (« Mental: N », code de l'ascenseur) par-dessus celui du lobby quand un tutoriel était lancé depuis un bloc de code, et qui laissait le texte affiché après la sortie. `updateObjectiveText` teste la même chose : `state.inLevel && !state.tutorial`.
 
 ## Callbacks du moteur
 

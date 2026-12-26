@@ -20,6 +20,9 @@ import { lockInventorySlots } from "./inventory.js";
 export function startTutorial(playerId) {
   const state = playerState(playerId);
   state.tutorial = true;
+  /* Le joueur quitte le niveau : plus de génération pour lui, et le HUD du
+   * niveau (code de l'ascenseur, santé mentale) ne lui est plus destiné. */
+  state.inLevel = false;
   setFlag(playerId, "all", true);
   applyGameMode(GAME_MODES.tutorial);
   state.hunger = STAT_RULES.hungerMax;
