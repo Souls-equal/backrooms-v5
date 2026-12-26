@@ -18,7 +18,7 @@ import { GAME_NAME } from "./config.js";
 import { broadcast } from "./utils/message.js";
 import { reportError } from "./utils/safe.js";
 import { enableCameraForOnlinePlayers } from "./game/camera.js";
-import { installPublicApi } from "./game/publicApi.js";
+import * as worldApi from "./game/worldApi.js";
 import * as events from "./game/events.js";
 
 let booted = false;
@@ -32,8 +32,6 @@ function boot() {
   } catch (error) {
     reportError("démarrage caméra", error);
   }
-  /* Surface pour les blocs de code du monde (`globalThis.Backrooms`). */
-  installPublicApi();
   broadcast("[" + GAME_NAME + "] World Code loaded", { fontWeight: 300, color: "gray" });
 }
 
@@ -110,3 +108,48 @@ onRespawnRequest = (playerId) => {
 playerCommand = (playerId, command) => {
   events.onCommand(playerId, command);
 };
+
+/* ------------------------------------------------------------------ *
+ * Fonctions appelables depuis les blocs de code du monde
+ * ------------------------------------------------------------------ */
+/* Un bloc de code Bloxd ne peut appeler qu'une fonction affectée à un nom
+ * global, sous la forme `nom = () => {}` (la même forme que les callbacks
+ * ci-dessus). Un objet (`globalThis.Backrooms.startTutorial`) n'est pas
+ * joignable : c'est ce qui empêchait le tutoriel de démarrer depuis le monde.
+ *
+ * Les noms sont ceux du paste d'origine, pour que les boutons et les blocs
+ * déjà posés continuent de fonctionner. Les implémentations sont dans
+ * `src/game/worldApi.js` ; chacune est enveloppée et ne lève jamais.
+ */
+
+startTutorial = (playerId) => worldApi.runStartTutorial(playerId);
+endTutorial = (playerId) => worldApi.runEndTutorial(playerId);
+startLevel = (level) => worldApi.runStartLevel(level);
+resetGame = () => worldApi.runResetGame();
+startLobbySystem = () => worldApi.runStartLobbySystem();
+
+giveShopItem = (playerId, itemName, amount) => worldApi.runGiveShopItem(playerId, itemName, amount);
+trySpawnSeller = (playerId) => worldApi.runTrySpawnSeller(playerId);
+lockInventorySlots = (playerId, slots) => worldApi.runLockInventorySlots(playerId, slots);
+unlockSlot = (playerId, amount) => worldApi.runUnlockSlot(playerId, amount);
+
+spawnMonster = (monsterType, position) => worldApi.runSpawnMonster(monsterType, position);
+setMobDefaults = (mobType, settings) => worldApi.runSetMobDefaults(mobType, settings);
+spawnDeadBody = (position) => worldApi.runSpawnDeadBody(position);
+
+toggleCameraEffects = (playerId) => worldApi.runToggleCameraEffects(playerId);
+startCameraWarningTint = (playerId, duration, maxAlpha, r, g, b) =>
+  worldApi.runStartCameraWarningTint(playerId, duration, maxAlpha, r, g, b);
+blockCameraEffectsTemporarily = (playerId, ticks) => worldApi.runBlockCameraEffects(playerId, ticks);
+
+message = (playerId, text, color, time) => worldApi.runMessage(playerId, text, color, time);
+damage = (playerId, amount) => worldApi.runDamage(playerId, amount);
+changeHunger = (playerId, delta) => worldApi.runChangeHunger(playerId, delta);
+getGold = (playerId) => worldApi.runGetGold(playerId);
+setGold = (playerId, amount) => worldApi.runSetGold(playerId, amount);
+
+backroomsVersion = () => worldApi.runVersion();
+backroomsLevel = () => worldApi.runLevel();
+backroomsPassword = () => worldApi.runPassword();
+backroomsStatus = () => worldApi.runStatus();
+backroomsPlayerStats = (playerId) => worldApi.runPlayerStats(playerId);

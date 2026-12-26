@@ -45,7 +45,8 @@ export function addGold(playerId, amount) {
  *
  * C'est l'aide qu'utilise le monde (bouton ou bloc de code) pour présenter un
  * article : l'objet porte `isBought: false`, et le clic sur le vendeur le
- * transforme en achat. Voir `Backrooms.giveShopItem` dans `publicApi.js`.
+ * transforme en achat. Exposé aux blocs de code sous le nom `giveShopItem`
+ * (voir `src/game/worldApi.js` et `src/worldCode.js`).
  */
 export function giveShopItem(playerId, itemName, amount) {
   const count = amount || 1;

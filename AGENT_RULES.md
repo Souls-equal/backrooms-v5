@@ -96,7 +96,8 @@ Ce document rassemble les préférences de travail demandées par le propriétai
 - `src/game/` porte l'état et les effets de bord. L'état d'un joueur vit dans `playerState(playerId)` (`src/game/state.js`), l'état du monde dans `session` (`src/game/session.js`). Aucun module ne garde une copie de l'un ou de l'autre.
 - Un compteur de rythme est **par joueur** (`playerState(id).ticks`). Un compteur global rejouerait le bug de l'original, où la faim descendait deux fois plus vite à deux joueurs.
 - Les durées sont en **ticks** (20 par seconde) dans le code, et en secondes dans `src/config.js` quand c'est plus lisible (`countdownSeconds`, `loopTicks`).
-- Une nouvelle mécanique de monde (bouton, bloc de code) passe par `globalThis.Backrooms` (`src/game/publicApi.js`), pas par un export interne.
+- Une nouvelle mécanique de monde (bouton, bloc de code) s'expose dans `src/game/worldApi.js` **et** s'affecte à plat dans `src/worldCode.js`, sous la forme `nom = () => {}` : un bloc de code ne peut appeler qu'un nom global affecté ainsi. Un objet (`globalThis.QuelqueChose`) n'est pas joignable d'un bloc de code, et un `export` non plus — c'est le bug qui a rendu le tutoriel inlançable.
+- Toute fonction ajoutée à cette surface doit être déclarée dans `WORLD_FUNCTIONS` (`tools/build-world-code.mjs`) et couverte par un test : une fonction qui disparaît ne lève rien, elle ne se passe simplement plus.
 - Une valeur qui encode une limite du moteur (copies simultanées, taille de file, plafond de monstres) vit dans `src/config.js`, avec un commentaire qui dit pourquoi elle vaut ça et comment la baisser. Aucune de ces valeurs ne doit être enfouie dans un module.
 - Le coût d'un tick se mesure (`npm run bench`, `src/utils/perf.js`), il ne s'estime pas : « ça a l'air fluide » n'est pas une vérification.
 

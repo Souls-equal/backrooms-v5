@@ -40,7 +40,7 @@ Les flèches ne remontent jamais : `core` ne connaît ni `game` ni `api`, `data`
 | `src/game/stats.js` | faim, endurance, santé mentale, soins | `tickStat`, `mentalHealthTick`, `updateMedkits` |
 | `src/game/death.js` | mort d'un joueur, corps au sol | `onMobKilledPlayer` |
 | `src/game/commands.js` | commandes `/br` du propriétaire | `playerCommand` |
-| `src/game/publicApi.js` | surface pour les blocs de code du monde | `installPublicApi`, `createPublicApi` |
+| `src/game/worldApi.js` | actions appelables depuis un bloc de code du monde | `runStartTutorial`, `runStartLevel`, `runMessage`… |
 | `src/game/events.js` | réception des callbacks, `try`/`catch` systématique | fonctions `onPlayer…`, `tick` |
 
 ## Un tick, dans l'ordre
@@ -171,6 +171,8 @@ runCoroutine((function* () {
 6. `--check` compare au fichier existant au lieu d'écrire ; `--watch` reconstruit à chaque sauvegarde.
 
 Pourquoi `iife` et pas un module : Bloxd exécute le World Code comme un script global, où les callbacks sont des variables affectées (`tick = …`), pas des exports. Le bundle n'a donc ni `import`, ni `export`, ni `await`.
+
+**Ce que le monde peut appeler.** Un bloc de code ne voit que des noms globaux affectés à plat, `nom = () => {}` : un objet (`globalThis.Backrooms`) ne lui est pas joignable, et un `export` non plus. `src/worldCode.js` termine donc par une section « fonctions appelables depuis les blocs de code », qui affecte chaque action de `src/game/worldApi.js` sous les noms du paste d'origine (`startTutorial`, `endTutorial`, `startLevel`, `resetGame`, `message`, `damage`, `giveShopItem`…). Le build vérifie que chacune est toujours là (`WORLD_FUNCTIONS`) et que la forme est bien une flèche affectée : c'est cette vérification qui manquait quand le tutoriel est devenu inlançable.
 
 ## Les tests
 
