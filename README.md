@@ -13,9 +13,9 @@ Le code d'origine était un seul World Code de 2 489 lignes, sans build, sans te
 | | Avant (`legacy/oldCode.js`) | Maintenant |
 | --- | --- | --- |
 | Code de jeu | 1 fichier, 2 489 lignes | 41 modules, 4 610 lignes dans `src/` |
-| Collé dans Bloxd | le fichier source entier | `world-code/worldCode.js`, 76 213 caractères (14,9 % de la limite de 512 000) |
+| Collé dans Bloxd | le fichier source entier | `world-code/worldCode.js`, 76 548 caractères (15,0 % de la limite de 512 000) |
 | Ordonnancement | objet global `S` du Code Loader, `eval()` pour remettre les états | `src/utils/scheduler.js`, aucun `eval` |
-| Tests | aucun | 111 tests `node:test` sur le bundle réel, en moins de 3 s |
+| Tests | aucun | 114 tests `node:test` sur le bundle réel, en moins de 3 s |
 | Vérification avant livraison | à l'œil, en jeu | `npm run check` + `npm test` + workflow GitHub |
 
 Le bundle reste lisible : esbuild compacte la syntaxe et les espaces, mais **pas** les noms (`minifyIdentifiers: false`), pour qu'un `F12` dans Bloxd montre encore `generationStep` et `LOOT_BLOCKS` plutôt que des `a`, `b`, `c`. C'est le compromis des autres dépôts du même propriétaire.
@@ -110,7 +110,9 @@ Deux formes, tirées au sort à chaque apparition (`MOBS.smilerChance`, 35 % de 
 | Forme | Apparence | Comportement |
 | --- | --- | --- |
 | Silhouette noire | un `Draugr Huntress` rendu invisible et habillé de six blocs noirs | traque le joueur dans un rayon de 64 blocs, s'arrête à 1,2 bloc |
-| Smiler | tête jaune seule (`patterned_glass_yellow`), corps invisible | idem |
+| Smiler | corps noir, tête jaune (`yellow_concrete`) | idem |
+
+Les blocs qui habillent un monstre sont posés **8 ticks après son apparition**, puis reposés deux fois : le moteur refuse `updateEntityNodeMeshAttachment` sur une entité qui vient de naître, sans lever d'erreur — et un monstre dont le corps n'est pas habillé est invisible, puisque son modèle est rendu transparent.
 
 Un monstre n'apparaît pas n'importe où : toutes les 8 s, le jeu mémorise la position de chaque joueur, et au troisième échantillon il en fait surgir un **là où le joueur était 24 s plus tôt** — sur ses traces, donc, jamais dans son dos sans prévenir. Le plafond est de 14 monstres vivants ; au-delà, le plus ancien s'efface pour laisser la place au nouveau.
 
@@ -133,7 +135,7 @@ Les slots 46 à 50 sont les **slots d'armure** de Bloxd, au-delà des 46 slots d
 
 Elle est protégée des trois côtés (`src/game/inventory.js`) : impossible de la sortir de son slot (`preventChange`), impossible de jeter une pièce (`preventDrop`), et impossible de glisser un autre objet **sur** un slot d'armure pour la remplacer. Un objet ordinaire, lui, se déplace et se jette normalement, et les slots verrouillés gardent leur propre protection.
 
-La dotation est reposée à chaque début de partie (le lobby vide l'inventaire) et à chaque réapparition : une mort ne peut pas effacer l'armure.
+L'armure est portée **dès le premier tick** : à la connexion, à l'entrée en partie, au retour au lobby et à chaque réapparition. Le téléport qui ouvre un niveau fait recréer l'entité du joueur côté moteur, et l'équipement posé avant le déplacement n'y survit pas — d'où deux reposes juste après l'arrivée et à la fin du fondu (`setItemSlot` sur le même slot est idempotent).
 
 ## Le vendeur et le vol
 
@@ -231,7 +233,7 @@ npm run build     # écrit world-code/worldCode.js
 npm run watch     # reconstruit à chaque sauvegarde dans src/
 npm run check     # build à jour + syntaxe de chaque fichier source et du bundle
 npm run bench     # coût d'un tick et temps de remplissage d'un niveau
-npm test          # 111 tests node:test sur le bundle réel
+npm test          # 114 tests node:test sur le bundle réel
 ```
 
 - **Ne modifie jamais `world-code/worldCode.js` à la main** : il est généré. Modifie `src/`, puis `npm run build`.
@@ -247,7 +249,7 @@ npm test          # 111 tests node:test sur le bundle réel
 | `tests/core.test.js` (22) | endurance, santé mentale, butin, boutique, WFC, caméra — modules purs |
 | `tests/data.test.js` (11) | intégrité des tables : modèles, butin, recettes, prix, zones, modes |
 | `tests/world.test.js` (18) | bundle réel : arrivée, intro, lobby, compte à rebours, lancement, génération (pipeline, marqueurs), monstres, mort, retour au lobby |
-| `tests/gameplay.test.js` (43) | faim, endurance, soins, caisses, boutique et vol, santé mentale, dotation et armure, ascenseur, sortie de niveau, commandes, API publique |
+| `tests/gameplay.test.js` (46) | faim, endurance, soins, caisses, boutique et vol, santé mentale, dotation et armure, ascenseur, sortie de niveau, commandes, API publique |
 | `tests/bundle.test.js` (8) | contraintes du fichier livré : taille, pas d'`import`/`await`/`eval`, callbacks présents, pas d'emoji |
 
 ## Ce que le moteur d'aujourd'hui permet

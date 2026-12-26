@@ -43,6 +43,9 @@ function preparePlayer(playerId) {
   state.stamina = createStamina(STAT_RULES.staminaMax);
   setFlag(playerId, "all", false);
   initMentalHealth(playerId);
+  /* L'armure est portée dès la première seconde, avant même l'introduction :
+   * le joueur ne la voit plus « arriver » après son spawn. */
+  equipArmor(playerId);
 }
 
 /**

@@ -361,6 +361,7 @@ test("les monstres sortent sous deux formes", () => {
   const blackMob = Array.from(black.state.mobs.keys())[0];
   const blackNodes = black.state.meshes.get(blackMob).attachments.map((entry) => entry.node);
   assert.ok(blackNodes.includes("TorsoNode"), "la silhouette noire habille le corps");
+  assert.equal(new Set(blackNodes).size, 6, "six nœuds habillés, même avec les reprises");
 
   const smiler = lobbyWorld();
   smiler.setRandom(0.1);
@@ -373,11 +374,23 @@ test("les monstres sortent sous deux formes", () => {
     smiler.movePlayer("p2", [5, -303, 5 + i]);
   }
   const smilerMob = Array.from(smiler.state.mobs.keys())[0];
-  const smilerNodes = smiler.state.meshes.get(smilerMob).attachments.map((entry) => entry.node);
-  assert.deepEqual(smilerNodes, ["HeadMesh"], "le smiler n'a qu'une tête");
+  const smilerAttachments = smiler.state.meshes.get(smilerMob).attachments;
+  const smilerNodes = [...new Set(smilerAttachments.map((entry) => entry.node))];
+  assert.equal(smilerNodes.length, 6, "corps complet, tête comprise");
   assert.equal(
-    smiler.state.meshes.get(smilerMob).attachments[0].meshOptions.texture,
-    "patterned_glass_yellow",
+    smilerAttachments[0].node,
+    "HeadMesh",
+    "la tête est le premier nœud habillé",
+  );
+  assert.equal(
+    smilerAttachments[0].meshOptions.texture,
+    "yellow_concrete",
+    "texture de bloc existante : `patterned_glass_yellow` n'existe pas dans le jeu",
+  );
+  assert.equal(
+    smilerAttachments[1].meshOptions.texture,
+    "black_concrete",
+    "le corps garde la silhouette noire",
   );
 });
 

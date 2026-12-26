@@ -25,7 +25,7 @@ import { modeByName } from "../data/gameModes.js";
 import { playerState, resetStats, setFlag } from "./state.js";
 import { resetSession, session } from "./session.js";
 import { lockInventorySlots } from "./inventory.js";
-import { equipLoadout } from "./loadout.js";
+import { equipArmor, equipLoadout } from "./loadout.js";
 import { endTutorial, startTutorial } from "./tutorial.js";
 import { updateHungerDisplay } from "./stats.js";
 import { resetGeneration, startLevel } from "./generation.js";
@@ -264,6 +264,9 @@ export function resetGame() {
       jumpAmount: 1,
     });
     lockInventorySlots(playerId, SHOP.lockedSlots);
+    /* L'inventaire vient d'être vidé : l'armure est reposée pour que le joueur
+     * la porte aussi au lobby. */
+    equipArmor(playerId);
     updateHungerDisplay(playerId);
 
     api.setClientOptions(playerId, { cameraTint: [0, 0, 0, 1] });

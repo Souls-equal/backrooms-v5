@@ -33,6 +33,7 @@ import { clearDead, playerState } from "./state.js";
 import { session } from "./session.js";
 import { startSpawningLoop } from "./mobs.js";
 import { blockCameraEffectsTemporarily } from "./camera.js";
+import { equipArmor } from "./loadout.js";
 
 /** Couche de chunks du niveau courant (`LEVEL_DEST_CY`). */
 let destCY = -10;
@@ -270,9 +271,15 @@ export function startLevel(level) {
     blockCameraEffectsTemporarily(playerId, 60);
     api.setClientOptions(playerId, { cameraTint: [0, 0, 0, 1] });
     api.setPosition(playerId, spawn);
+    /* Le téléport fait recréer l'entité du joueur côté moteur : l'armure posée
+     * avant le déplacement n'est plus portée, elle « arrive après ». On la
+     * repose une fois l'arrivée faite, puis à la fin du fondu. Les deux appels
+     * sont idempotents (`setItemSlot` sur le même slot, le même objet). */
+    afterTicks(() => equipArmor(playerId), 2);
     afterTicks(() => {
       api.setClientOptions(playerId, { cameraTint: [0, 0, 0, 0] });
       message(playerId, "Level " + level, "#d4cfa5", 4);
+      equipArmor(playerId);
     }, 60);
   }
 }
