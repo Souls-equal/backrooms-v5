@@ -13,7 +13,7 @@ Le code d'origine était un seul World Code de 2 489 lignes, sans build, sans te
 | | Avant (`legacy/oldCode.js`) | Maintenant |
 | --- | --- | --- |
 | Code de jeu | 1 fichier, 2 489 lignes | 41 modules, 4 610 lignes dans `src/` |
-| Collé dans Bloxd | le fichier source entier | `world-code/worldCode.js`, 77 023 caractères (15,0 % de la limite de 512 000) |
+| Collé dans Bloxd | le fichier source entier | `world-code/worldCode.js`, 77 070 caractères (15,1 % de la limite de 512 000) |
 | Ordonnancement | objet global `S` du Code Loader, `eval()` pour remettre les états | `src/utils/scheduler.js`, aucun `eval` |
 | Tests | aucun | 115 tests `node:test` sur le bundle réel, en moins de 3 s |
 | Vérification avant livraison | à l'œil, en jeu | `npm run check` + `npm test` + workflow GitHub |
@@ -138,6 +138,8 @@ Elle est protégée des trois côtés (`src/game/inventory.js`) : impossible de 
 L'armure suit l'**inventaire** : elle n'est posée que lorsque le joueur a un inventaire ouvert (`useInventory: true`). Pendant l'introduction, l'inventaire est coupé et le moteur refuse toute écriture de slot — équiper à ce moment-là lève une erreur. Elle arrive donc à la **fin de l'introduction** (inventaire rendu), au début d'une partie, au début du tutoriel, après le téléport qui ouvre un niveau et à chaque réapparition. Au lobby après une partie, l'inventaire est de nouveau coupé : pas d'armure, et `equipLoadout` la remet au lancement suivant.
 
 Le téléport d'ouverture de niveau fait recréer l'entité du joueur côté moteur, et l'équipement posé avant le déplacement n'y survit pas — d'où deux reposes juste après l'arrivée et à la fin du fondu (`setItemSlot` sur le même slot est idempotent).
+
+Vider l'inventaire (`api.clearInventory`) emporte **aussi les verrous de slots**. Ceux-ci sont donc reposés à chaque vidage : `resetGame` et `endTutorial` appellent tous deux `clearInventory` puis `lockInventorySlots` puis `equipArmor`, dans cet ordre et avant toute coupure de `useInventory`. Sans ça, un joueur sortait du tutoriel avec un inventaire entier.
 
 ## Le vendeur et le vol
 
