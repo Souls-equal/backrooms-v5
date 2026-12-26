@@ -25,6 +25,7 @@ import { onPlayerClick, onPlayerFinishQTE, onPlayerFinishChargingItem, onPlayerA
 import { onPlayerMoveInvenItem, onPlayerDropItem, onPlayerPickedUpItem } from "./inventory.js";
 import { onMobKilledPlayer } from "./death.js";
 import { playerCommand } from "./commands.js";
+import { equipArmor } from "./loadout.js";
 
 /** Décalage avant de lancer la coroutine d'effets et de tirer le mot de passe. */
 const EFFECTS_START_DELAY_TICKS = 40;
@@ -127,9 +128,9 @@ export function onFinishChargingItem(playerId, used, itemName) {
 }
 
 /** Callback `onPlayerMoveInvenItem`. */
-export function onMoveInvenItem(playerId, fromIdx) {
+export function onMoveInvenItem(playerId, fromIdx, toIdx) {
   try {
-    return onPlayerMoveInvenItem(playerId, fromIdx);
+    return onPlayerMoveInvenItem(playerId, fromIdx, toIdx);
   } catch (error) {
     reportError("onPlayerMoveInvenItem", error);
     return undefined;
@@ -180,6 +181,9 @@ export function onKilledPlayer(attacker, victim, damageDealt, item) {
 export function onRespawnRequest(playerId) {
   try {
     markDead(playerId);
+    /* Un joueur qui réapparaît peut recevoir un inventaire neuf : l'armure est
+     * reposée pour qu'une mort ne l'efface pas. */
+    equipArmor(playerId);
     const players = getOnlinePlayers();
     if (session.level === 0 || session.paused) return;
     if (!allDead(players)) return;

@@ -25,6 +25,7 @@ import { modeByName } from "../data/gameModes.js";
 import { playerState, resetStats, setFlag } from "./state.js";
 import { resetSession, session } from "./session.js";
 import { lockInventorySlots } from "./inventory.js";
+import { equipLoadout } from "./loadout.js";
 import { endTutorial, startTutorial } from "./tutorial.js";
 import { updateHungerDisplay } from "./stats.js";
 import { resetGeneration, startLevel } from "./generation.js";
@@ -215,7 +216,7 @@ export function startGame(level, params) {
       cameraTint: [0, 0, 0, 0],
       speedMultiplier: 1,
     });
-    api.giveItem(playerId, "Torch", 1, { customDisplayName: "Flash Light" });
+    equipLoadout(playerId);
     updateHungerDisplay(playerId);
   }
 

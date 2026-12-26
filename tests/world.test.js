@@ -188,9 +188,13 @@ test("le compte à rebours lance la partie, jusqu'au niveau 1", () => {
   assert.deepEqual(world.api.getPosition("p2"), LEVEL_SPAWN[1]);
   assert.match(world.textFor("p1"), /Level 1/);
 
-  const torch = world.inventoryOf("p1").find((slot) => slot.name === "Torch");
-  assert.ok(torch, "le joueur reçoit sa lampe");
-  assert.equal(torch.customDisplayName, "Flash Light");
+  const flashlight = world.inventoryOf("p1").find((slot) => slot.name === "Flashlight");
+  assert.ok(flashlight, "le joueur reçoit la vraie lampe torche du jeu");
+  assert.equal(
+    world.inventoryOf("p1").some((slot) => slot.name === "Torch"),
+    false,
+    "plus de torche renommée",
+  );
 
   /* Statistiques actives : la faim descend et la barre suit. */
   world.tick(45);

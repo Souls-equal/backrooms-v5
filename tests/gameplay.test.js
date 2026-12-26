@@ -13,6 +13,7 @@ import { LOBBY, SHOP, ZONES } from "../src/config.js";
 import { LEVEL_SPAWN } from "../src/data/levels.js";
 import { LOCKED_LABEL } from "../src/game/inventory.js";
 import { ITEM_STATS } from "../src/data/items.js";
+import { ARMOR, ARMOR_DESCRIPTION, ARMOR_SLOT_MIN } from "../src/data/armor.js";
 
 const INTRO_TICKS = 160;
 
@@ -496,6 +497,86 @@ test("le propriétaire peut renvoyer tout le monde au lobby", () => {
     world.state.broadcasts.map((entry) => entry.text).join("\n"),
     /Game reset/,
   );
+});
+
+/* ------------------------------------------------------------------ *
+ * Dotation : lampe torche et armure
+ * ------------------------------------------------------------------ */
+
+test("le joueur reçoit une vraie lampe torche", () => {
+  const world = startedWorld();
+  const flashlight = world.inventoryOf("p1").filter((slot) => slot.name === "Flashlight");
+  assert.equal(flashlight.length, 1, "une lampe, une seule");
+  assert.ok(flashlight[0].index < 46, "elle va dans l'inventaire, pas sur l'armure");
+});
+
+test("l'armure militaire est portée aux slots 46 à 50", () => {
+  const world = startedWorld();
+  const armor = world.inventoryOf("p1").filter((slot) => slot.index >= ARMOR_SLOT_MIN);
+  assert.deepEqual(
+    armor.map((slot) => [slot.index, slot.name]),
+    ARMOR.map((piece) => [piece.slot, piece.item]),
+    "cinq pièces, dans l'ordre des slots",
+  );
+  for (const piece of armor) {
+    assert.equal(piece.customDescription, ARMOR_DESCRIPTION);
+  }
+});
+
+test("l'armure ne peut être ni déplacée ni jetée", () => {
+  const world = startedWorld();
+
+  /* Depuis un slot d'armure. */
+  assert.equal(world.callbacks.onPlayerMoveInvenItem("p1", 46), "preventChange");
+  assert.equal(world.callbacks.onPlayerMoveInvenItem("p1", 50), "preventChange");
+  /* Vers un slot d'armure (le moteur ne passe pas toujours la destination). */
+  assert.equal(world.callbacks.onPlayerMoveInvenItem("p1", 3, 47), "preventChange");
+  /* Une pièce d'armure baladeuse, reconnue à son nom. */
+  world.api.setItemSlot("p1", 5, "Military Boots", 1, {});
+  assert.equal(world.callbacks.onPlayerMoveInvenItem("p1", 5), "preventChange");
+
+  assert.equal(
+    world.callbacks.onPlayerDropItem("p1", 0, 0, 0, "Military Helmet", 1, 46),
+    "preventDrop",
+  );
+  assert.equal(
+    world.callbacks.onPlayerDropItem("p1", 0, 0, 0, "Military Boots", 1, 5),
+    "preventDrop",
+  );
+
+  /* Un objet ordinaire, lui, se déplace normalement. */
+  assert.equal(world.callbacks.onPlayerMoveInvenItem("p1", 3), undefined);
+  assert.equal(world.callbacks.onPlayerDropItem("p1", 0, 0, 0, "Bread", 1, 3), undefined);
+
+  /* Et rien n'a bougé. */
+  for (const piece of ARMOR) {
+    assert.equal(world.api.getItemSlot("p1", piece.slot).name, piece.item);
+  }
+});
+
+test("l'armure est reposée quand le joueur réapparaît", () => {
+  const world = startedWorld();
+  world.api.setItemSlot("p1", 46, "Air", 0, {});
+  world.callbacks.onRespawnRequest("p1");
+  assert.equal(world.api.getItemSlot("p1", 46).name, "Military Helmet");
+});
+
+test("l'armure revient à chaque partie", () => {
+  const world = startedWorld({ ownerDbId: "db-p1" });
+  world.callbacks.playerCommand("p1", "/br reset");
+  world.tick(5);
+  assert.equal(
+    world.inventoryOf("p1").some((slot) => slot.index >= ARMOR_SLOT_MIN),
+    false,
+    "le lobby vide l'inventaire, armure comprise",
+  );
+
+  /* Nouvelle partie : la dotation est reposée. */
+  world.movePlayer("p1", ZONES.startNormal.min.slice());
+  world.tick(LOBBY.loopTicks * 3);
+  world.tick(LOBBY.countdownSeconds * LOBBY.countdownTicks + LOBBY.startDelayTicks + 80);
+  const armor = world.inventoryOf("p1").filter((slot) => slot.index >= ARMOR_SLOT_MIN);
+  assert.equal(armor.length, ARMOR.length, "les cinq pièces sont de retour");
 });
 
 /* ------------------------------------------------------------------ *

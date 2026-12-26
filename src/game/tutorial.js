@@ -12,6 +12,7 @@ import { createStamina } from "../core/stamina.js";
 import { message } from "../utils/message.js";
 import { playerState, setFlag } from "./state.js";
 import { initMentalHealth, resetStamina, updateHungerDisplay } from "./stats.js";
+import { equipLoadout } from "./loadout.js";
 
 /** Démarre le tutoriel pour un joueur. */
 export function startTutorial(playerId) {
@@ -30,6 +31,7 @@ export function startTutorial(playerId) {
     cameraTint: [0, 0, 0, 0],
     speedMultiplier: 1,
   });
+  equipLoadout(playerId);
   updateHungerDisplay(playerId);
   api.setPosition(playerId, LEVEL_SPAWN[0]);
 }
