@@ -244,6 +244,41 @@ test("les fonctions globales agissent vraiment, sans se mordre la queue", () => 
   assert.equal(world.state.mobs.size, mobs + 1);
 });
 
+/** Écritures d'un texte du milieu de l'écran pour un joueur depuis un point. */
+function middleTextWrites(world, playerId, from) {
+  return world.state.clientOptions
+    .slice(from)
+    .filter((entry) => entry.playerId === playerId && entry.option.indexOf("middleText") === 0);
+}
+
+test("le tutoriel ne repeint pas le HUD du niveau, et la sortie ne le ramène pas", () => {
+  /* Tutoriel lancé depuis un bloc de code : la session reste sur le niveau en
+   * cours (`startTutorial` ne la remet pas à zéro), ce qui faisait repeindre le
+   * HUD du niveau — « Mental: N », code de l'ascenseur — par-dessus celui du
+   * lobby, et le texte restait affiché après la sortie. */
+  const world = startedWorld();
+  assert.equal(world.context.backroomsStatus().level, 1, "la session décrit un niveau");
+
+  const beforeTutorial = world.state.clientOptions.length;
+  world.context.startTutorial("p1");
+  world.tick(30);
+  const inTutorial = middleTextWrites(world, "p1", beforeTutorial);
+  assert.ok(
+    inTutorial.every((entry) => entry.value === ""),
+    "le tutoriel n'envoie que des effacements : " + JSON.stringify(inTutorial),
+  );
+  assert.doesNotMatch(JSON.stringify(inTutorial), /Mental:|Elevator code/);
+
+  const beforeExit = world.state.clientOptions.length;
+  world.context.endTutorial("p1");
+  world.tick(30);
+  const writes = middleTextWrites(world, "p1", beforeExit);
+  assert.ok(writes.length > 0, "le lobby reprend la main sur les textes");
+  assert.doesNotMatch(JSON.stringify(writes), /Mental:/, "plus de santé mentale");
+  assert.doesNotMatch(JSON.stringify(writes), /Elevator code/, "plus de code d'ascenseur");
+  assert.equal(world.option("p1", "middleTextUpper"), "", "ligne du haut vide au lobby");
+});
+
 test("un bloc de code peut lancer le tutoriel", () => {
   const world = lobbyWorld();
 
@@ -277,6 +312,11 @@ test("un bloc de code peut lancer le tutoriel", () => {
   );
   assert.equal(armorOf(world, "p1").length, ARMOR.length, "l'armure reste portée");
   assert.deepEqual(world.state.inventoryErrors, [], "aucune écriture refusée");
+
+  /* Le HUD du lobby reprend la main : plus de santé mentale ni de code de
+   * l'ascenseur, seulement les textes du lobby. */
+  assert.equal(world.option("p1", "middleTextUpper"), "", "pas de rappel de niveau");
+  assert.doesNotMatch(JSON.stringify(world.option("p1", "middleTextLower")), /Mental:/);
 });
 
 /* ------------------------------------------------------------------ *

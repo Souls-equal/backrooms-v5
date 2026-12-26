@@ -13,9 +13,9 @@ Le code d'origine était un seul World Code de 2 489 lignes, sans build, sans te
 | | Avant (`legacy/oldCode.js`) | Maintenant |
 | --- | --- | --- |
 | Code de jeu | 1 fichier, 2 489 lignes | 41 modules, 4 610 lignes dans `src/` |
-| Collé dans Bloxd | le fichier source entier | `world-code/worldCode.js`, 77 070 caractères (15,1 % de la limite de 512 000) |
+| Collé dans Bloxd | le fichier source entier | `world-code/worldCode.js`, 77 187 caractères (15,1 % de la limite de 512 000) |
 | Ordonnancement | objet global `S` du Code Loader, `eval()` pour remettre les états | `src/utils/scheduler.js`, aucun `eval` |
-| Tests | aucun | 115 tests `node:test` sur le bundle réel, en moins de 3 s |
+| Tests | aucun | 116 tests `node:test` sur le bundle réel, en moins de 3 s |
 | Vérification avant livraison | à l'œil, en jeu | `npm run check` + `npm test` + workflow GitHub |
 
 Le bundle reste lisible : esbuild compacte la syntaxe et les espaces, mais **pas** les noms (`minifyIdentifiers: false`), pour qu'un `F12` dans Bloxd montre encore `generationStep` et `LOOT_BLOCKS` plutôt que des `a`, `b`, `c`. C'est le compromis des autres dépôts du même propriétaire.
@@ -191,10 +191,12 @@ endTutorial(playerId);     // il revient au lobby
 | Fonction | Rôle |
 | --- | --- |
 | `startTutorial(playerId)` | tutoriel pour un joueur (le lobby continue pour les autres) |
-| `endTutorial(playerId)` | sortie du tutoriel |
+| `endTutorial(playerId)` | sortie du tutoriel (retour au lobby) |
 | `startLevel(n)` | lance un niveau (0 = tutoriel, 1 à 5) |
 | `resetGame()` | retour au lobby |
 | `startLobbySystem()` | (re)démarre la boucle du lobby |
+
+`endTutorial(playerId)` remet le joueur **et son interface** au lobby : les slots verrouillés et l'armure sont reposés, la boucle du lobby reprend, et le HUD du niveau (« Mental: N », code de l'ascenseur) ne revient pas — la règle est par joueur (`inLevel`), pas par session.
 
 ### Boutique, inventaire, monstres
 
@@ -237,7 +239,7 @@ npm run build     # écrit world-code/worldCode.js
 npm run watch     # reconstruit à chaque sauvegarde dans src/
 npm run check     # build à jour + syntaxe de chaque fichier source et du bundle
 npm run bench     # coût d'un tick et temps de remplissage d'un niveau
-npm test          # 115 tests node:test sur le bundle réel
+npm test          # 116 tests node:test sur le bundle réel
 ```
 
 - **Ne modifie jamais `world-code/worldCode.js` à la main** : il est généré. Modifie `src/`, puis `npm run build`.
@@ -253,7 +255,7 @@ npm test          # 115 tests node:test sur le bundle réel
 | `tests/core.test.js` (22) | endurance, santé mentale, butin, boutique, WFC, caméra — modules purs |
 | `tests/data.test.js` (11) | intégrité des tables : modèles, butin, recettes, prix, zones, modes |
 | `tests/world.test.js` (18) | bundle réel : arrivée, intro, lobby, compte à rebours, lancement, génération (pipeline, marqueurs), monstres, mort, retour au lobby |
-| `tests/gameplay.test.js` (47) | faim, endurance, soins, caisses, boutique et vol, santé mentale, dotation et armure, ascenseur, sortie de niveau, commandes, API publique |
+| `tests/gameplay.test.js` (48) | faim, endurance, soins, caisses, boutique et vol, santé mentale, dotation et armure, ascenseur, sortie de niveau, commandes, API publique |
 | `tests/bundle.test.js` (8) | contraintes du fichier livré : taille, pas d'`import`/`await`/`eval`, callbacks présents, pas d'emoji |
 
 ## Ce que le moteur d'aujourd'hui permet

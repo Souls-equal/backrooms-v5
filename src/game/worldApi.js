@@ -19,8 +19,8 @@
 import { session } from "./session.js";
 import { playerState } from "./state.js";
 import { startLevel, generationStatus } from "./generation.js";
-import { resetGame, startLobbySystem } from "./lobby.js";
-import { startTutorial, endTutorial } from "./tutorial.js";
+import { leaveTutorial, resetGame, startLobbySystem } from "./lobby.js";
+import { startTutorial } from "./tutorial.js";
 import { giveShopItem, getGold, setGold, trySpawnSeller } from "./shop.js";
 import { lockInventorySlots, unlockSlot } from "./inventory.js";
 import { spawnMonster } from "./mobs.js";
@@ -55,9 +55,16 @@ export function runStartTutorial(playerId) {
   return safe("startTutorial", () => startTutorial(playerId));
 }
 
-/** Sortie du tutoriel pour un joueur. */
+/**
+ * Sortie du tutoriel pour un joueur.
+ *
+ * Passe par `leaveTutorial` et non `endTutorial` : la sortie remet aussi la
+ * boucle du lobby en route. Un bloc de code qui sortait du tutoriel laissait
+ * sinon le joueur au lobby sans aucun texte d'interface — la boucle était
+ * encore arrêtée par l'entrée en partie.
+ */
 export function runEndTutorial(playerId) {
-  return safe("endTutorial", () => endTutorial(playerId));
+  return safe("endTutorial", () => leaveTutorial(playerId));
 }
 
 /** Lance un niveau (0 = tutoriel, 1 à 5 = niveaux). */

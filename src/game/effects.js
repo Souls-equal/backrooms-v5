@@ -15,7 +15,6 @@
 import { runCoroutine, sleep } from "../utils/scheduler.js";
 import { getOnlinePlayers, isNearInterrupt, reportError } from "../utils/safe.js";
 import { playerState } from "./state.js";
-import { session } from "./session.js";
 import { mentalHealthTick, tickStat, updateMedkits } from "./stats.js";
 import { updateCameraEffects } from "./camera.js";
 import { updateObjectiveText } from "./hud.js";
@@ -26,9 +25,17 @@ const MEDKIT_EVERY = 2;
 /** Compteur de tours de la boucle (rythme des effets lents). */
 let loopCounter = 0;
 
-/** Au lobby, les textes du milieu de l'écran appartiennent au lobby. */
-function shouldSkipOption(key) {
-  return session.level === 0 && (key === "middleTextLower" || key === "middleTextUpper");
+/**
+ * Les textes du milieu de l'écran appartiennent au lobby et au tutoriel.
+ *
+ * La règle est par **joueur** (`inLevel`), pas par session : un tutoriel lancé
+ * depuis un bloc de code laisse `session.level` sur le niveau interrompu, et la
+ * boucle repeignait alors le HUD du niveau (`Mental: N`, code de l'ascenseur)
+ * par-dessus celui du lobby — texte qui restait affiché à la sortie du tutoriel.
+ */
+function shouldSkipOption(state, key) {
+  if (state.inLevel) return false;
+  return key === "middleTextLower" || key === "middleTextUpper";
 }
 
 /**
@@ -73,7 +80,7 @@ export function* effectsCoroutine() {
       }
 
       try {
-        updateObjectiveText(options);
+        updateObjectiveText(options, playerId);
       } catch (error) {
         reportError("interface", error);
       }
@@ -93,8 +100,9 @@ export function* effectsCoroutine() {
       }
 
       const changed = {};
+      const state = playerState(playerId);
       for (const key in options) {
-        if (shouldSkipOption(key)) continue;
+        if (shouldSkipOption(state, key)) continue;
         changed[key] = options[key];
       }
       api.setClientOptions(playerId, changed);
