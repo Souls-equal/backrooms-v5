@@ -135,6 +135,10 @@ L'armure ne se retire pas, et c'est le moteur qui est mis à contribution, pas l
 
 Corollaire : la dotation est reposée à chaque `startGame`, à chaque `startTutorial` et à chaque `onRespawnRequest` — le lobby vide l'inventaire avec `api.clearInventory`, donc rien ne survit d'une partie à l'autre sauf ce que la dotation remet.
 
+Troisième corollaire, appris en jeu : **on n'écrit pas dans un inventaire fermé**. Pendant l'introduction, `useInventory` vaut `false` et le moteur refuse `setItemSlot` — avec une erreur. `src/game/state.js` tient donc un drapeau `inventoryOn`, mis à jour à chaque `setClientOptions` qui touche `useInventory` (connexion, fin d'introduction, début de partie, retour au lobby, tutoriel) ; `equipArmor` et `giveFlashlight` refusent d'écrire si le drapeau est faux. Conséquence pratique : au lobby après une partie, l'inventaire étant coupé, le joueur n'a pas d'armure — `equipLoadout` la remet au lancement.
+
+Ordre imposé : tout ce qui touche l'inventaire (`clearInventory`, `lockInventorySlots`) passe **avant** `useInventory: false`, jamais après.
+
 Second corollaire, appris en jeu : `api.setPosition` fait recréer l'entité du joueur côté moteur, et l'équipement porté avant le déplacement ne survit pas au téléport. Le joueur arrivait donc dans le niveau **sans armure**, qui « apparaissait ensuite ». `startLevel` repose l'armure deux ticks après l'arrivée, puis à la fin du fondu noir : `setItemSlot` sur le même slot est idempotent, l'appel peut être répété sans risque.
 
 ## État : deux objets, aucune copie

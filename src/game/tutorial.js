@@ -10,9 +10,9 @@ import { STAT_RULES, applyGameMode } from "../data/statRules.js";
 import { LEVEL_SPAWN } from "../data/levels.js";
 import { createStamina } from "../core/stamina.js";
 import { message } from "../utils/message.js";
-import { playerState, setFlag } from "./state.js";
+import { playerState, setFlag, setInventoryEnabled } from "./state.js";
 import { initMentalHealth, resetStamina, updateHungerDisplay } from "./stats.js";
-import { equipLoadout } from "./loadout.js";
+import { equipArmor, equipLoadout } from "./loadout.js";
 
 /** Démarre le tutoriel pour un joueur. */
 export function startTutorial(playerId) {
@@ -31,6 +31,7 @@ export function startTutorial(playerId) {
     cameraTint: [0, 0, 0, 0],
     speedMultiplier: 1,
   });
+  setInventoryEnabled(playerId, true);
   equipLoadout(playerId);
   updateHungerDisplay(playerId);
   api.setPosition(playerId, LEVEL_SPAWN[0]);
@@ -44,6 +45,8 @@ export function endTutorial(playerId) {
   state.hunger = STAT_RULES.hungerMax;
   state.stamina = createStamina(STAT_RULES.staminaMax);
   api.clearInventory(playerId);
+  /* L'inventaire reste ouvert au retour au lobby : l'armure est reposée. */
+  equipArmor(playerId);
 
   state.options.middleTextLower = "";
   state.options.middleTextUpper = "";

@@ -13,7 +13,14 @@ import { createStamina } from "../core/stamina.js";
 import { getOnlinePlayers, reportError } from "../utils/safe.js";
 import { beginTick, endTick } from "../utils/perf.js";
 import { STAT_RULES } from "../data/statRules.js";
-import { playerState, forgetPlayer, allDead, markDead, setFlag } from "./state.js";
+import {
+  playerState,
+  forgetPlayer,
+  allDead,
+  markDead,
+  setFlag,
+  setInventoryEnabled,
+} from "./state.js";
 import { rollPassword, session } from "./session.js";
 import { cleanupCameraPlayer } from "./camera.js";
 import { introduction } from "./intro.js";
@@ -43,9 +50,10 @@ function preparePlayer(playerId) {
   state.stamina = createStamina(STAT_RULES.staminaMax);
   setFlag(playerId, "all", false);
   initMentalHealth(playerId);
-  /* L'armure est portée dès la première seconde, avant même l'introduction :
-   * le joueur ne la voit plus « arriver » après son spawn. */
-  equipArmor(playerId);
+  /* Pas d'armure ici : l'introduction coupe l'inventaire (`useInventory:
+   * false`) et le moteur refuse alors toute écriture de slot. L'armure est
+   * posée quand l'inventaire revient (fin d'introduction, début de partie). */
+  setInventoryEnabled(playerId, true);
 }
 
 /**

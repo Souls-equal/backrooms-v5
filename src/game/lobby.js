@@ -22,10 +22,10 @@ import { inZone } from "../utils/geometry.js";
 import { broadcast } from "../utils/message.js";
 import { getOnlinePlayers } from "../utils/safe.js";
 import { modeByName } from "../data/gameModes.js";
-import { playerState, resetStats, setFlag } from "./state.js";
+import { playerState, resetStats, setFlag, setInventoryEnabled } from "./state.js";
 import { resetSession, session } from "./session.js";
 import { lockInventorySlots } from "./inventory.js";
-import { equipArmor, equipLoadout } from "./loadout.js";
+import { equipLoadout } from "./loadout.js";
 import { endTutorial, startTutorial } from "./tutorial.js";
 import { updateHungerDisplay } from "./stats.js";
 import { resetGeneration, startLevel } from "./generation.js";
@@ -216,6 +216,7 @@ export function startGame(level, params) {
       cameraTint: [0, 0, 0, 0],
       speedMultiplier: 1,
     });
+    setInventoryEnabled(playerId, true);
     equipLoadout(playerId);
     updateHungerDisplay(playerId);
   }
@@ -252,7 +253,12 @@ export function resetGame() {
     state.options.speedMultiplier = 1;
     state.options.cameraTint = null;
 
+    /* Ordre imposé par le moteur : tout ce qui écrit dans l'inventaire
+     * (vidage, verrous de slots) passe **avant** `useInventory: false`. Après,
+     * les écritures sont refusées — et l'armure, elle, n'est pas reposée ici :
+     * `equipLoadout` s'en charge au début de la partie, inventaire rouvert. */
     api.clearInventory(playerId);
+    lockInventorySlots(playerId, SHOP.lockedSlots);
     api.setClientOptions(playerId, {
       useInventory: false,
       showProgressBar: false,
@@ -263,10 +269,7 @@ export function resetGame() {
       crosshairText: "",
       jumpAmount: 1,
     });
-    lockInventorySlots(playerId, SHOP.lockedSlots);
-    /* L'inventaire vient d'être vidé : l'armure est reposée pour que le joueur
-     * la porte aussi au lobby. */
-    equipArmor(playerId);
+    setInventoryEnabled(playerId, false);
     updateHungerDisplay(playerId);
 
     api.setClientOptions(playerId, { cameraTint: [0, 0, 0, 1] });
