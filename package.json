@@ -1,0 +1,16 @@
+{
+  "name": "backrooms-v5",
+  "version": "5.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Backrooms — exploration par chunks copiés pour Bloxd.io (sources modulaires, bundle World Code, tests)",
+  "scripts": {
+    "build": "node tools/build-world-code.mjs",
+    "watch": "node tools/build-world-code.mjs --watch",
+    "check": "node tools/build-world-code.mjs --check && for f in $(find src -name '*.js'); do node --check \"$f\" || exit 1; done && node --check world-code/worldCode.js",
+    "test": "node --test"
+  },
+  "devDependencies": {
+    "esbuild": "^0.24.2"
+  }
+}
