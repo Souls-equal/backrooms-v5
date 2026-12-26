@@ -83,6 +83,12 @@ Ce document rassemble les préférences de travail demandées par le propriétai
 - Les icônes des messages sont des **noms d'objets Bloxd** passés en argument `icon` ; jamais un emoji dans une chaîne.
 - Un message système destiné à tout le monde passe par `broadcast`, un message privé par `message`.
 
+### Objets et équipement
+
+- Un objet « renommé » n'est acceptable que s'il n'existe pas dans Bloxd : la lampe est le vrai `Flashlight`, pas une `Torch` rebaptisée.
+- Ce que le joueur porte de force (armure de dotation) est protégé dans `src/game/inventory.js` par `preventChange` / `preventDrop`, jamais par une consigne affichée.
+- Une pièce de dotation se déclare dans `src/data/armor.js` (slot + nom d'objet), pas au milieu d'une fonction.
+
 ### Architecture
 
 - `src/core/` est **pur** : aucun appel à `api`, aucune dépendance vers `src/game/`. C'est ce qui rend ces modules testables directement.

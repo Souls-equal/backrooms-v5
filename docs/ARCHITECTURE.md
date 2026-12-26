@@ -20,6 +20,7 @@ Les flèches ne remontent jamais : `core` ne connaît ni `game` ni `api`, `data`
 | Module | Rôle | Points d'entrée principaux |
 | --- | --- | --- |
 | `src/config.js` | positions, zones, rythmes, limites | constantes lues par tout le monde |
+| `src/data/armor.js` | pièces d'armure et slots d'équipement (46 à 50) | `ARMOR`, `ARMOR_DESCRIPTION` |
 | `src/utils/scheduler.js` | minuteries et coroutines en ticks | `step`, `afterTicks`, `everyTicks`, `runCoroutine`, `sleep`, `until` |
 | `src/utils/safe.js` | lecture des joueurs, interruptions, journal d'erreurs | `getOnlinePlayers`, `isNearInterrupt`, `reportError`, `isOwner` |
 | `src/utils/perf.js` | coût d'un tick, moyenne glissante | `beginTick`, `endTick`, `tickCostMs` |
@@ -32,7 +33,8 @@ Les flèches ne remontent jamais : `core` ne connaît ni `game` ni `api`, `data`
 | `src/game/hud.js` | ligne d'interface permanente (code de l'ascenseur) | `updateObjectiveText` |
 | `src/game/effects.js` | coroutine unique : stats, caméra, interface, santé mentale, soins, `setClientOptions` | `effectsCoroutine` |
 | `src/game/loot.js` | clics sur blocs, QTE, butin, portes, générateur, sortie de niveau | `onPlayerClick`, `onPlayerFinishQTE` |
-| `src/game/inventory.js` | slots verrouillés, objets qui bougent, objets ramassés | `onPlayerMoveInvenItem`, `onPlayerDropItem`, `onPlayerPickedUpItem` |
+| `src/game/inventory.js` | slots verrouillés, armure protégée, objets qui bougent, sacs | `onPlayerMoveInvenItem`, `onPlayerDropItem`, `onPlayerPickedUpItem`, `isArmorSlot` |
+| `src/game/loadout.js` | dotation de départ : lampe torche et armure militaire | `equipLoadout`, `equipArmor`, `giveFlashlight` |
 | `src/game/shop.js` | or, achat au clic, vol puni | `boughtShopHeld`, `getGold`, `setGold` |
 | `src/game/camera.js` | inclinaison, balancement, halos, coupure | `updateCameraEffects`, `startCameraWarningTint`, `blockCameraEffectsTemporarily` |
 | `src/game/stats.js` | faim, endurance, santé mentale, soins | `tickStat`, `mentalHealthTick`, `updateMedkits` |
@@ -119,6 +121,17 @@ Un monstre est une `Draugr Huntress` rendue quasi invisible (`setPlayerOpacity` 
 Les rayons de traque du type sont posés une fois, au premier niveau (`MOBS.settings` → `setMobDefaults`) : sans eux, le mob garde les valeurs par défaut du moteur. Les dégâts, eux, ne sont pas fixés par le code.
 
 Le spawn suit les traces : toutes les `MOBS.loopTicks` (8 s), la position de chaque joueur est mémorisée ; au troisième échantillon, un monstre apparaît là où le joueur était trois échantillons plus tôt. Au plafond (`MOBS.maxAlive`), c'est **le plus ancien** qui s'efface, juste avant que le nouveau n'apparaisse — vider la carte d'un coup, comme avant, faisait disparaître les monstres sous les yeux des joueurs.
+
+## Équipement du joueur
+
+Deux choses, et pas une de plus, à chaque début de partie (`src/game/loadout.js`) :
+
+- la **lampe torche** `Flashlight` — le vrai objet du jeu ; le code d'origine renommait une `Torch` en « Flash Light » ;
+- l'**armure militaire**, cinq pièces dans les slots d'**équipement** 46 à 50 (au-delà des 46 slots d'inventaire, 0 à 45). `api.setItemSlot(playerId, 46..50, …)` vaut « porter ».
+
+L'armure ne se retire pas, et c'est le moteur qui est mis à contribution, pas la logique de jeu : `onPlayerMoveInvenItem` refuse le déplacement (`preventChange`) quand le slot d'origine **ou** d'arrivée est un slot d'armure, ou quand l'objet est une pièce de la dotation ; `onPlayerDropItem` refuse de même (`preventDrop`). Le slot d'arrivée n'est lu que s'il est fourni : le moteur ne passe pas toujours le second index, et le code ne peut pas le supposer.
+
+Corollaire : la dotation est reposée à chaque `startGame`, à chaque `startTutorial` et à chaque `onRespawnRequest` — le lobby vide l'inventaire avec `api.clearInventory`, donc rien ne survit d'une partie à l'autre sauf ce que la dotation remet.
 
 ## État : deux objets, aucune copie
 

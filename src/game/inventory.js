@@ -1,12 +1,18 @@
-/* Inventaire : slots verrouillés et sacs.
+/* Inventaire : slots verrouillés, armure et sacs.
  *
  * Au départ, tout l'inventaire est verrouillé sauf les dix premiers slots. Un
  * slot verrouillé contient un bloc « Empty Spawner Block » nommé
  * « Locked Slot » : il ne peut être ni déplacé ni jeté. Un sac trouvé
  * (`Brown Paintball` avec `space`) débloque des slots, une seule fois.
+ *
+ * L'armure militaire (slots 46 à 50, voir `src/data/armor.js`) est protégée de
+ * la même façon, mais pour une autre raison : ce n'est pas un manque de place,
+ * c'est une pièce d'équipement que le joueur ne peut pas quitter. Aucun
+ * déplacement ni jet n'est accepté, ni depuis un slot d'armure, ni vers lui.
  */
 
 import { SHOP } from "../config.js";
+import { ARMOR } from "../data/armor.js";
 import { reportError } from "../utils/safe.js";
 
 /** Nom affiché d'un slot verrouillé. */
@@ -21,17 +27,46 @@ export function isLockedSlot(item) {
   return item.attributes.customDisplayName === LOCKED_LABEL;
 }
 
-/** Interdit de déplacer un slot verrouillé. */
-export function onPlayerMoveInvenItem(playerId, fromIdx) {
+/** Ce slot est-il un slot d'armure (46 à 50) ? */
+export function isArmorSlot(index) {
+  for (let i = 0; i < ARMOR.length; i++) {
+    if (ARMOR[i].slot === index) return true;
+  }
+  return false;
+}
+
+/** Une pièce d'armure de la dotation, reconnue à son nom. */
+export function isArmorItem(itemName) {
+  for (let i = 0; i < ARMOR.length; i++) {
+    if (ARMOR[i].item === itemName) return true;
+  }
+  return false;
+}
+
+/**
+ * Interdit de déplacer un slot verrouillé ou une pièce d'armure.
+ *
+ * @param {string} playerId joueur
+ * @param {number} fromIdx slot d'origine
+ * @param {number} [toIdx] slot d'arrivée, si le moteur le passe
+ */
+export function onPlayerMoveInvenItem(playerId, fromIdx, toIdx) {
   const item = api.getItemSlot(playerId, fromIdx) || null;
   if (isLockedSlot(item)) return "preventChange";
+  /* L'armure ne bouge pas : ni pour sortir de son slot, ni pour y entrer (un
+   * objet glissé sur la pièce la remplacerait). `toIdx` n'est lu que s'il est
+   * fourni : le moteur ne le passe pas toujours. */
+  if (isArmorSlot(fromIdx) || isArmorSlot(toIdx)) return "preventChange";
+  if (item && isArmorItem(item.name)) return "preventChange";
   return undefined;
 }
 
-/** Interdit de jeter un slot verrouillé. */
+/** Interdit de jeter un slot verrouillé ou une pièce d'armure. */
 export function onPlayerDropItem(playerId, x, y, z, itemName, itemAmount, fromIdx) {
   const item = api.getItemSlot(playerId, fromIdx) || null;
   if (isLockedSlot(item)) return "preventDrop";
+  if (isArmorSlot(fromIdx)) return "preventDrop";
+  if (isArmorItem(itemName) || (item && isArmorItem(item.name))) return "preventDrop";
   return undefined;
 }
 

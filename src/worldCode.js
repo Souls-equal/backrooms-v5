@@ -79,8 +79,8 @@ onPlayerFinishChargingItem = (playerId, used, itemName) => {
   events.onFinishChargingItem(playerId, used, itemName);
 };
 
-onPlayerMoveInvenItem = (playerId, fromIdx) => {
-  return events.onMoveInvenItem(playerId, fromIdx);
+onPlayerMoveInvenItem = (playerId, fromIdx, toIdx) => {
+  return events.onMoveInvenItem(playerId, fromIdx, toIdx);
 };
 
 onPlayerDropItem = (playerId, x, y, z, itemName, itemAmount, fromIdx) => {

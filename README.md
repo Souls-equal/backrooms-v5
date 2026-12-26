@@ -13,9 +13,9 @@ Le code d'origine était un seul World Code de 2 489 lignes, sans build, sans te
 | | Avant (`legacy/oldCode.js`) | Maintenant |
 | --- | --- | --- |
 | Code de jeu | 1 fichier, 2 489 lignes | 41 modules, 4 610 lignes dans `src/` |
-| Collé dans Bloxd | le fichier source entier | `world-code/worldCode.js`, 71 987 caractères (14,1 % de la limite de 512 000) |
+| Collé dans Bloxd | le fichier source entier | `world-code/worldCode.js`, 73 027 caractères (14,3 % de la limite de 512 000) |
 | Ordonnancement | objet global `S` du Code Loader, `eval()` pour remettre les états | `src/utils/scheduler.js`, aucun `eval` |
-| Tests | aucun | 103 tests `node:test` sur le bundle réel, en moins de 3 s |
+| Tests | aucun | 108 tests `node:test` sur le bundle réel, en moins de 3 s |
 | Vérification avant livraison | à l'œil, en jeu | `npm run check` + `npm test` + workflow GitHub |
 
 Le bundle reste lisible : esbuild compacte la syntaxe et les espaces, mais **pas** les noms (`minifyIdentifiers: false`), pour qu'un `F12` dans Bloxd montre encore `generationStep` et `LOOT_BLOCKS` plutôt que des `a`, `b`, `c`. C'est le compromis des autres dépôts du même propriétaire.
@@ -37,7 +37,7 @@ Le bundle reste lisible : esbuild compacte la syntaxe et les espaces, mais **pas
 - 2 à 4 joueurs (`LOBBY.minPlayers` / `maxPlayers`), 10 s de compte à rebours (une seconde = 20 ticks, tout le code compte en ticks).
 - Tous les joueurs doivent être sur **le même pad** : deux joueurs sur deux pads différents annulent le lancement et le disent.
 - Sortir du pad pendant le compte à rebours l'annule, son et texte compris.
-- Le lancement remet les statistiques à zéro, donne une **torche renommée « Flash Light »**, verrouille 36 des 46 slots d'inventaire, puis attend 6 s avant `startGame`.
+- Le lancement remet les statistiques à zéro, donne la **lampe torche** (`Flashlight`) et l'**armure militaire**, verrouille 36 des 46 slots d'inventaire, puis attend 6 s avant `startGame`.
 - Quand tous les joueurs sont morts, le monde revient au lobby après 3 s.
 
 ## Les niveaux
@@ -116,6 +116,25 @@ Un monstre n'apparaît pas n'importe où : toutes les 8 s, le jeu mémorise la p
 
 Les dégâts infligés restent ceux du moteur : le code ne règle que les rayons (`MOBS.settings`). Un monde trop dur ou trop mou se règle donc dans `src/config.js`, sans toucher à la logique.
 
+## La dotation du joueur
+
+Chaque partie repart d'un inventaire vide, puis reçoit exactement deux choses (`src/game/loadout.js`) :
+
+| Objet | Où | Retirable ? |
+| --- | --- | --- |
+| `Flashlight` | premier slot libre de l'inventaire (0 à 45) | oui, comme n'importe quel objet |
+| `Military Helmet` | slot 46 | **non** |
+| `Military Chestplate` | slot 47 | **non** |
+| `Military Gauntlets` | slot 48 | **non** |
+| `Military Leggings` | slot 49 | **non** |
+| `Military Boots` | slot 50 | **non** |
+
+Les slots 46 à 50 sont les **slots d'armure** de Bloxd, au-delà des 46 slots d'inventaire : une pièce posée là est portée, pas rangée. L'armure est décrite « Military surplus. It cannot be removed. »
+
+Elle est protégée des trois côtés (`src/game/inventory.js`) : impossible de la sortir de son slot (`preventChange`), impossible de jeter une pièce (`preventDrop`), et impossible de glisser un autre objet **sur** un slot d'armure pour la remplacer. Un objet ordinaire, lui, se déplace et se jette normalement, et les slots verrouillés gardent leur propre protection.
+
+La dotation est reposée à chaque début de partie (le lobby vide l'inventaire) et à chaque réapparition : une mort ne peut pas effacer l'armure.
+
 ## Le vendeur et le vol
 
 Le vendeur ne vend rien : il **rachète** ce que le joueur tient en main, au slot.
@@ -173,7 +192,7 @@ npm run build     # écrit world-code/worldCode.js
 npm run watch     # reconstruit à chaque sauvegarde dans src/
 npm run check     # build à jour + syntaxe de chaque fichier source et du bundle
 npm run bench     # coût d'un tick et temps de remplissage d'un niveau
-npm test          # 103 tests node:test sur le bundle réel
+npm test          # 108 tests node:test sur le bundle réel
 ```
 
 - **Ne modifie jamais `world-code/worldCode.js` à la main** : il est généré. Modifie `src/`, puis `npm run build`.
@@ -189,7 +208,7 @@ npm test          # 103 tests node:test sur le bundle réel
 | `tests/core.test.js` (22) | endurance, santé mentale, butin, boutique, WFC, caméra — modules purs |
 | `tests/data.test.js` (11) | intégrité des tables : modèles, butin, recettes, prix, zones, modes |
 | `tests/world.test.js` (18) | bundle réel : arrivée, intro, lobby, compte à rebours, lancement, génération (pipeline, marqueurs), monstres, mort, retour au lobby |
-| `tests/gameplay.test.js` (36) | faim, endurance, soins, caisses, boutique et vol, santé mentale, ascenseur, sortie de niveau, commandes, API publique |
+| `tests/gameplay.test.js` (41) | faim, endurance, soins, caisses, boutique et vol, santé mentale, dotation et armure, ascenseur, sortie de niveau, commandes, API publique |
 | `tests/bundle.test.js` (7) | contraintes du fichier livré : taille, pas d'`import`/`await`/`eval`, callbacks présents, pas d'emoji |
 
 ## Ce que le moteur d'aujourd'hui permet
